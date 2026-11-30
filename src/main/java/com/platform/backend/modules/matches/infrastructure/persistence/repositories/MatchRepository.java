@@ -40,6 +40,11 @@ public class MatchRepository implements IMatchRepository {
     }
 
     @Override
+    public Optional<MatchesEntity> findActiveByIdForUpdate(UUID id) {
+        return matchesJpaRepository.findLockedByIdAndDeletedAtIsNull(id);
+    }
+
+    @Override
     public List<MatchesEntity> findAllActiveByIds(Collection<UUID> ids) {
         return ids.isEmpty() ? List.of() : matchesJpaRepository.findAllByIdInAndDeletedAtIsNull(ids);
     }

@@ -4,12 +4,14 @@ import com.platform.backend.modules.matches.application.iservices.IMatchDetailsS
 import com.platform.backend.modules.matches.presentation.requests.CreateMatchDetailRequest.CreateMatchDetailRequest;
 import com.platform.backend.modules.matches.presentation.requests.UpdateMatchDetailRequest.UpdateMatchDetailRequest;
 import com.platform.backend.modules.matches.presentation.responses.MatchDetailResponse.MatchDetailResponse;
+import com.platform.backend.shared.infraestructure.security.AccessRules;
 import com.platform.backend.shared.presentation.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +26,7 @@ import java.util.UUID;
 
 @Tag(name = "Match Details", description = "Match detail management")
 @RestController
+@PreAuthorize(AccessRules.ADMIN_ONLY)
 @RequestMapping("/match-details")
 @RequiredArgsConstructor
 public class MatchDetailsController {

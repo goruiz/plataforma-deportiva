@@ -253,6 +253,65 @@ class UsersManagementServiceTest {
     }
 
     @Test
+    void updateUser_whenTheAccountMovesToAnotherOrganization_thenItsOpenSessionsAreClosed() {
+        TenantTestSupport.actAsPlatformOwner();
+        UUID newOrganizationId = UUID.randomUUID();
+        userEntity.setOrganizationId(UUID.randomUUID());
+        UpdateUserRequest request = givenAnUpdateThatWillSucceed(newOrganizationId);
+        when(organizationRepository.findActiveById(newOrganizationId)).thenReturn(Optional.of(new OrganizationsEntity()));
+
+        usersManagementService.updateUser(userEntity.getId(), request);
+
+        // The organization travels in the token: an open session would go on working for the old one.
+        assertThat(userEntity.getTokensValidAfter()).isNotNull();
+    }
+
+    @Test
+    void updateUser_whenTheOrganizationDoesNotChange_thenSessionsStayOpen() {
+        TenantTestSupport.actAsPlatformOwner();
+        UpdateUserRequest request = givenAnUpdateThatWillSucceed(null);
+
+        usersManagementService.updateUser(userEntity.getId(), request);
+
+        assertThat(userEntity.getTokensValidAfter()).isNull();
+    }
+
+    @Test
+    void updateUser_whenTheEmailChangesWithCapitals_thenItIsStoredAsLoginReadsItAndIsNoLongerVerified() {
+        TenantTestSupport.actAsPlatformOwner();
+        userEntity.setEmail("old@email.com");
+        userEntity.setEmailVerifiedAt(java.time.LocalDateTime.now());
+        UpdateUserRequest request = givenAnUpdateThatWillSucceed(null);
+        request.setEmail("  New@Email.COM ");
+        when(userRepository.existsByEmail("new@email.com")).thenReturn(false);
+
+        usersManagementService.updateUser(userEntity.getId(), request);
+
+        ArgumentCaptor<UpdateUserRequest> sent = ArgumentCaptor.forClass(UpdateUserRequest.class);
+        verify(userMapper).updateEntity(eq(userEntity), sent.capture());
+        assertThat(sent.getValue().getEmail()).isEqualTo("new@email.com");
+        assertThat(userEntity.getEmailVerifiedAt()).isNull();
+    }
+
+    @Test
+    void createUser_whenTheEmailHasCapitals_thenItIsLookedUpAndStoredInLowerCase() {
+        TenantTestSupport.actAsPlatformOwner();
+        CreateUserRequest request = buildCreateUserRequest();
+        request.setEmail(" Juan@Email.COM ");
+        when(userRepository.existsByEmail("juan@email.com")).thenReturn(false);
+        when(userRepository.findByUsername(request.getUsername())).thenReturn(Optional.empty());
+        when(temporaryPasswordGenerator.generate()).thenReturn(TEMPORARY_PASSWORD);
+        when(userMapper.toEntity(request)).thenReturn(userEntity);
+        when(passwordEncoder.encode(TEMPORARY_PASSWORD)).thenReturn(ENCODED_PASSWORD);
+        when(userRepository.save(userEntity)).thenReturn(userEntity);
+        when(userMapper.toUserResponse(userEntity)).thenReturn(userResponse);
+
+        usersManagementService.createUser(request);
+
+        assertThat(request.getEmail()).isEqualTo("juan@email.com");
+    }
+
+    @Test
     void updateUser_whenThePlatformOwnerMovesAPlatformAccountIntoAnOrganization_thenItBelongsToIt() {
         TenantTestSupport.actAsPlatformOwner();
         UUID organizationId = UUID.randomUUID();

@@ -3,16 +3,21 @@ package com.platform.backend.shared.infraestructure.email;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
 @Service
 @RequiredArgsConstructor
 public class EmailService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(EmailService.class);
 
     private final JavaMailSender mailSender;
 
@@ -38,25 +43,36 @@ public class EmailService {
     }
 
     public void sendRegistrationInvitation(String to, String teamName, String token) {
-        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
-        String registrationUrl = base + "/register?inviteToken=" + token;
+        String registrationUrl = webLink("/register?inviteToken=", token);
         sendHtmlEmail(to,
                 "Únete a " + teamName + " en la Plataforma Deportiva",
                 buildRegistrationInvitationHtml(teamName, registrationUrl));
     }
 
     public void sendPasswordReset(String to, String firstName, String token) {
-        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
-        String resetUrl = base + "/reset-password?token=" + token;
+        String resetUrl = webLink("/reset-password?token=", token);
         String mobileResetUrl = mobileDeepLinkScheme + "://reset-password?token=" + token;
         sendHtmlEmail(to,
                 "Restablece tu contraseña de la Plataforma Deportiva",
                 buildPasswordResetHtml(firstName, resetUrl, mobileResetUrl));
     }
 
+    /**
+     * For the request of a reset, which must answer alike whether the account exists or not: waiting for the mail
+     * server only when it exists would tell them apart by the time. A failure is logged, nobody is waiting for it.
+     */
+    @Async
+    public void sendPasswordResetInBackground(String to, String firstName, String token) {
+        try {
+            sendPasswordReset(to, firstName, token);
+        } catch (EmailDeliveryException exception) {
+            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+            LOGGER.error("Password reset email delivery failed ({})", cause.getClass().getSimpleName());
+        }
+    }
+
     public void sendEmailVerification(String to, String firstName, String token) {
-        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
-        String verificationUrl = base + "/verify-email?token=" + token;
+        String verificationUrl = webLink("/verify-email?token=", token);
         String mobileVerificationUrl = mobileDeepLinkScheme + "://verify-email?token=" + token;
         sendHtmlEmail(to,
                 "Confirma tu correo en la Plataforma Deportiva",
@@ -67,6 +83,11 @@ public class EmailService {
         sendHtmlEmail(to,
                 "Tu cuenta en la Plataforma Deportiva",
                 buildUserCreatedHtml(firstName, to, temporaryPassword));
+    }
+
+    private String webLink(String pathAndQuery, String token) {
+        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
+        return base + pathAndQuery + token;
     }
 
     private void sendHtmlEmail(String to, String subject, String htmlBody) {
@@ -94,7 +115,7 @@ public class EmailService {
                   <p>Plataforma Deportiva</p>
                 </body>
                 </html>
-                """.formatted(playerName, teamName);
+                """.formatted(HtmlUtils.htmlEscape(playerName), HtmlUtils.htmlEscape(teamName));
     }
 
     private String buildRegistrationInvitationHtml(String teamName, String registrationUrl) {
@@ -116,7 +137,10 @@ public class EmailService {
                   <p>Plataforma Deportiva</p>
                 </body>
                 </html>
-                """.formatted(teamName, registrationUrl, registrationUrl);
+                """.formatted(
+                HtmlUtils.htmlEscape(teamName),
+                HtmlUtils.htmlEscape(registrationUrl),
+                HtmlUtils.htmlEscape(registrationUrl));
     }
 
     private String buildUserCreatedHtml(String firstName, String loginEmail, String temporaryPassword) {

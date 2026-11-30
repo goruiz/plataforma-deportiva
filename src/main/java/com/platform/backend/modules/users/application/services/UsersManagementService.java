@@ -19,6 +19,11 @@ import com.platform.backend.modules.users.presentation.responses.UserListItemRes
 import com.platform.backend.modules.users.presentation.responses.UserResponse.UserResponse;
 import com.platform.backend.shared.domain.pagination.PageQuery;
 import com.platform.backend.shared.domain.pagination.PageResult;
+import com.platform.backend.shared.domain.tenancy.TenantScope;
+import com.platform.backend.shared.domain.utils.EmailNormalizer;
+import com.platform.backend.shared.infraestructure.email.EmailService;
+import com.platform.backend.shared.infraestructure.security.password.TemporaryPasswordGenerator;
+import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
 import com.platform.backend.shared.presentation.responses.PageResponse.PageResponse;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -30,11 +35,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
-import com.platform.backend.shared.domain.utils.SoftDeleteHelper;
-import com.platform.backend.shared.domain.tenancy.TenantScope;
-import com.platform.backend.shared.infraestructure.email.EmailService;
-import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
-import com.platform.backend.shared.infraestructure.security.password.TemporaryPasswordGenerator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +107,8 @@ public class UsersManagementService implements IUsersManagementService {
     @Override
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
+        // Login looks the email up in this form, so an account saved with capitals could never sign in.
+        request.setEmail(EmailNormalizer.normalize(request.getEmail()));
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new DataIntegrityViolationException("Email already in use");
         }
@@ -128,11 +130,14 @@ public class UsersManagementService implements IUsersManagementService {
     }
 
     @Override
+    @Transactional
     public UserResponse updateUser(UUID id, UpdateUserRequest request) {
         UsersEntity user = userRepository.findActiveById(id)
                 .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + id));
 
-        if (request.getEmail() != null && !request.getEmail().equals(user.getEmail())
+        request.setEmail(EmailNormalizer.normalize(request.getEmail()));
+        boolean emailChanges = request.getEmail() != null && !request.getEmail().equals(user.getEmail());
+        if (emailChanges
                 && userRepository.existsByEmail(request.getEmail())) {
             throw new DataIntegrityViolationException("Email already in use");
         }
@@ -142,6 +147,10 @@ public class UsersManagementService implements IUsersManagementService {
         }
 
         userMapper.updateEntity(user, request);
+        if (emailChanges) {
+            // The new address is not proved to be theirs yet.
+            user.setEmailVerifiedAt(null);
+        }
         moveToOrganization(user, request.getOrganizationId());
         return userMapper.toUserResponse(userRepository.save(user));
     }
@@ -185,8 +194,8 @@ public class UsersManagementService implements IUsersManagementService {
     /**
      * Only whoever sees everything (the platform owner) moves an account to another organization: an administrator of
      * an organization only ever sees their own staff, so for them the field is ignored, as when creating. A null leaves
-     * the account where it is, like every other field of an update. The account's open sessions keep the old
-     * organization in their token until they sign in again.
+     * the account where it is, like every other field of an update. The organization travels in the token, so the
+     * account's open sessions are closed: it signs in again to work for the new one.
      */
     private void moveToOrganization(UsersEntity user, UUID requestedOrganizationId) {
         if (requestedOrganizationId == null
@@ -196,6 +205,7 @@ public class UsersManagementService implements IUsersManagementService {
         }
         requireOrganizationToExist(requestedOrganizationId);
         user.setOrganizationId(requestedOrganizationId);
+        user.closeOpenSessions();
     }
 
     private void requireOrganizationToExist(UUID organizationId) {

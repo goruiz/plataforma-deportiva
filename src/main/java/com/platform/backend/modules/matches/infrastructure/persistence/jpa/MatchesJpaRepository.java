@@ -2,6 +2,8 @@ package com.platform.backend.modules.matches.infrastructure.persistence.jpa;
 
 import com.platform.backend.modules.matches.domain.entities.MatchesEntity;
 import com.platform.backend.shared.infraestructure.tenancy.TenantScopedJpaRepository;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,10 @@ public interface MatchesJpaRepository extends TenantScopedJpaRepository<MatchesE
     List<MatchesEntity> findAllByDeletedAtIsNull();
 
     Optional<MatchesEntity> findByIdAndDeletedAtIsNull(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT m FROM MatchesEntity m WHERE m.id = :id AND m.deletedAt IS NULL")
+    Optional<MatchesEntity> findLockedByIdAndDeletedAtIsNull(@Param("id") UUID id);
 
     List<MatchesEntity> findAllByIdInAndDeletedAtIsNull(Collection<UUID> ids);
 

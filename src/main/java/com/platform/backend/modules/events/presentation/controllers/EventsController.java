@@ -7,6 +7,7 @@ import com.platform.backend.modules.events.presentation.requests.UpdateEventRequ
 import com.platform.backend.modules.events.presentation.responses.EventResponse.EventResponse;
 import com.platform.backend.shared.domain.pagination.PageQuery;
 import com.platform.backend.shared.infraestructure.pagination.ListQueryResolver;
+import com.platform.backend.shared.infraestructure.security.AccessRules;
 import com.platform.backend.shared.presentation.requests.ListRequest.ListRequest;
 import com.platform.backend.shared.presentation.responses.ApiResponse;
 import com.platform.backend.shared.presentation.responses.PageResponse.PageResponse;
@@ -15,6 +16,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -93,6 +95,7 @@ public class EventsController {
         return ResponseEntity.ok(ApiResponse.deleted());
     }
 
+    @PreAuthorize(AccessRules.ADMIN_ONLY)
     @DeleteMapping("/{id}/hard")
     public ResponseEntity<ApiResponse<Void>> hardDelete(@PathVariable UUID id) {
         eventsService.hardDelete(id);

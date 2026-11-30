@@ -85,7 +85,7 @@ Ojo con la ortografía: dentro de un módulo la capa se llama `infrastructure`, 
 
 ## Seguridad
 
-- **Stateless con JWT**, CSRF desactivado, sesión `STATELESS`, contraseñas con BCrypt. CORS abierto (`*` con credenciales).
+- **Stateless con JWT**, CSRF desactivado, sesión `STATELESS`, contraseñas con BCrypt. CORS solo para los orígenes de `app.cors.allowed-origin-patterns` (sin valor por defecto; nunca `*`).
 - `SecurityFilterChain` (en `modules/users/infrastructure/configuration/security/SecurityConfig`): `LoginRateLimiterFilter` y `JwtAuthenticationFilter` se registran antes de `UsernamePasswordAuthenticationFilter`.
 - **Públicos:** `POST /users/auth/login`, `/users/auth/register`, `/users/auth/forgot-password`, `/users/auth/reset-password`, `POST /players/auth/register` y Swagger (`/swagger-ui/**`, `/swagger-ui.html`, `/v3/api-docs/**`). Todo lo demás exige un JWT válido. La recuperación usa tokens aleatorios de un solo uso, con vencimiento, y solo persiste su hash; el correo incluye enlaces web y de deep link móvil.
 - `LoginRateLimiterFilter` limita además las solicitudes de recuperación por IP para impedir el envío masivo de correos.

@@ -33,11 +33,13 @@ public class RolesMenuController {
 
     private final IRolesMenuService rolesMenuService;
 
+    @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
     @GetMapping
     public ResponseEntity<ApiResponse<List<RolesMenuResponse>>> getAll() {
         return ResponseEntity.ok(ApiResponse.ok(rolesMenuService.getAll()));
     }
 
+    @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<RolesMenuResponse>> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(rolesMenuService.getById(id)));

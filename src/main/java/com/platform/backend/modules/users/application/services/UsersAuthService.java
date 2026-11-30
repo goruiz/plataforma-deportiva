@@ -100,7 +100,7 @@ public class UsersAuthService implements IUsersAuthService {
     public RegisterResponse register(RegisterRequest registerRequest) {
         UsersEntity savedUser = createAccountWithPlayer(registerRequest, false);
         sendVerificationLinkWithoutFailing(savedUser);
-        return new RegisterResponse(jwtService.generateToken(savedUser, savedUser.getEmail()), false);
+        return new RegisterResponse(issueAppSessionToken(savedUser), false);
     }
 
     /** For whoever already proved the email is theirs (an invitation was sent to it): no link to confirm. */
@@ -108,7 +108,12 @@ public class UsersAuthService implements IUsersAuthService {
     @Transactional
     public RegisterResponse registerVerified(RegisterRequest registerRequest) {
         UsersEntity savedUser = createAccountWithPlayer(registerRequest, true);
-        return new RegisterResponse(jwtService.generateToken(savedUser, savedUser.getEmail()), true);
+        return new RegisterResponse(issueAppSessionToken(savedUser), true);
+    }
+
+    /** Whoever registers is a plain app account: neither an administrator nor the platform owner. */
+    private String issueAppSessionToken(UsersEntity user) {
+        return issueSession(user, ClientType.MOBILE_APP, false, false).getToken();
     }
 
     private UsersEntity createAccountWithPlayer(RegisterRequest registerRequest, boolean emailVerified) {
@@ -152,7 +157,7 @@ public class UsersAuthService implements IUsersAuthService {
             assignment.setUser(user);
             assignment.setRole(role);
             usersRolesRepository.save(assignment);
-        }, () -> LOGGER.warn("The mobile user role {} does not exist: {} registers without a role", roleId, user.getEmail()));
+        }, () -> LOGGER.warn("The mobile user role {} does not exist: account {} registers without a role", roleId, user.getId()));
     }
 
     @Override
@@ -206,15 +211,15 @@ public class UsersAuthService implements IUsersAuthService {
 
     private AuthResponse issueSession(UsersEntity user, ClientType clientType, boolean isAdmin, boolean isPlatformOwner) {
         Map<String, Object> claims = new HashMap<>();
-        claims.put("id", user.getId().toString());
-        claims.put("firstName", user.getFirstName());
-        claims.put("middleName", user.getMiddleName());
-        claims.put("lastName", user.getLastName());
-        claims.put("secondLastName", user.getSecondLastName());
+        claims.put(JwtClaims.ID, user.getId().toString());
+        claims.put(JwtClaims.FIRST_NAME, user.getFirstName());
+        claims.put(JwtClaims.MIDDLE_NAME, user.getMiddleName());
+        claims.put(JwtClaims.LAST_NAME, user.getLastName());
+        claims.put(JwtClaims.SECOND_LAST_NAME, user.getSecondLastName());
         claims.put(JwtClaims.ADMIN, isAdmin);
         claims.put(JwtClaims.PLATFORM_OWNER, isPlatformOwner);
         claims.put(JwtClaims.ORGANIZATION_ID, user.getOrganizationId() == null ? null : user.getOrganizationId().toString());
-        claims.put("clientType", clientType.name());
+        claims.put(JwtClaims.CLIENT_TYPE, clientType.name());
 
         String token = jwtService.generateToken(claims, user.getEmail());
         return new AuthResponse(
@@ -354,7 +359,8 @@ public class UsersAuthService implements IUsersAuthService {
      * clients treat any 401 as an expired session and sign the user out, which a typo must not do.
      */
     @Override
-    public void changePassword(ChangePasswordRequest request, String email) {
+    @Transactional
+    public AuthResponse changePassword(ChangePasswordRequest request, String email) {
         UsersEntity user = userRepository.findActiveByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("User not found"));
 
@@ -366,7 +372,18 @@ public class UsersAuthService implements IUsersAuthService {
         }
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.closeOpenSessions();
         userRepository.save(user);
+        return issueSessionAfterPasswordChange(user);
+    }
+
+    /** The token a stolen session still holds must stop working; the caller gets a new one in the response. */
+    private AuthResponse issueSessionAfterPasswordChange(UsersEntity user) {
+        boolean isPlatformOwner = platformOwnerRole.isOwner(user.getId());
+        boolean isAdmin = isPlatformOwner || hasAdminRole(user);
+        // Administrators can only use the panel and everybody else only the app (see enforceClientTypeAccess).
+        ClientType clientType = isAdmin ? ClientType.ADMIN_PANEL : ClientType.MOBILE_APP;
+        return issueSession(user, clientType, isAdmin, isPlatformOwner);
     }
 
     @Override
@@ -389,12 +406,7 @@ public class UsersAuthService implements IUsersAuthService {
         resetToken.setTokenHash(OpaqueTokens.hash(token));
         resetToken.setExpiresAt(LocalDateTime.now().plusMinutes(passwordResetExpirationMinutes));
         passwordResetTokenRepository.save(resetToken);
-        try {
-            emailService.sendPasswordReset(user.getEmail(), user.getFirstName(), token);
-        } catch (EmailDeliveryException exception) {
-            LOGGER.error("Password reset email delivery failed for user id {} ({})",
-                    user.getId(), exception.getClass().getSimpleName());
-        }
+        emailService.sendPasswordResetInBackground(user.getEmail(), user.getFirstName(), token);
     }
 
     @Override
@@ -409,6 +421,8 @@ public class UsersAuthService implements IUsersAuthService {
         UsersEntity user = userRepository.findActiveById(resetToken.getUserId())
                 .orElseThrow(() -> invalidPasswordResetToken());
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        // Whoever asked for the reset may have lost the password because somebody else has it: close their sessions.
+        user.closeOpenSessions();
         userRepository.save(user);
 
         resetToken.setUsedAt(LocalDateTime.now());

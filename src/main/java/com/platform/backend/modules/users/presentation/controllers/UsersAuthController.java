@@ -103,11 +103,10 @@ public class UsersAuthController {
     }
 
     @PutMapping("/change-password")
-    public ResponseEntity<ApiResponse<Void>> changePassword(
+    public ResponseEntity<ApiResponse<AuthResponse>> changePassword(
             @Valid @RequestBody ChangePasswordRequest request,
             @AuthenticationPrincipal UserDetails principal) {
-        usersAuthService.changePassword(request, principal.getUsername());
-        return ResponseEntity.ok(ApiResponse.ok(null));
+        return ResponseEntity.ok(ApiResponse.ok(usersAuthService.changePassword(request, principal.getUsername())));
     }
 
     /** POST and not DELETE: the password travels in the body and some clients and proxies drop the body of a DELETE. */

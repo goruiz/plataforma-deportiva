@@ -2,11 +2,13 @@ package com.platform.backend.shared.infraestructure.security.jwt;
 
 import com.platform.backend.modules.users.infrastructure.configuration.security.SecurityConfig;
 import com.platform.backend.shared.domain.security.SessionChecker;
+import com.platform.backend.shared.infraestructure.exceptions.ApiErrorWriter;
 import com.platform.backend.shared.infraestructure.security.AccessRules;
 import jakarta.servlet.Filter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,23 +16,22 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.web.SpringJUnitWebConfig;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
-
-import java.time.Instant;
-import java.util.Map;
-import java.util.UUID;
-
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Levanta la cadena de seguridad real ({@link SecurityConfig} + filtro JWT + entry point) con un
@@ -42,9 +43,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtService.class,
         JwtAuthenticationFilter.class,
         JwtAuthenticationEntryPoint.class,
+        ApiErrorWriter.class,
         JwtSecurityChainTest.StubWebConfig.class
 })
-@TestPropertySource(properties = {
+// The rate limits are those of the application file: the chain must start with the limits it really has.
+@TestPropertySource(locations = "file:src/main/resources/application.properties", properties = {
         "jwt.secret=test-secret-key-long-enough-for-hmac-sha-256-signing",
         "jwt.expiration=60000",
         "app.cors.allowed-origin-patterns=http://localhost:*"
@@ -56,6 +59,7 @@ class JwtSecurityChainTest {
     private static final String OWNER_ONLY_PATH = "/owner-only";
     private static final String ADMIN_ONLY_PATH = "/admin-only";
 
+    @Value("${jwt.secret}") private String jwtSecret;
     @Autowired private WebApplicationContext webApplicationContext;
     @Autowired private JwtService jwtService;
     @Autowired private StubWebConfig.SwitchableSessionChecker sessionChecker;
@@ -155,9 +159,7 @@ class JwtSecurityChainTest {
     }
 
     private String issueToken(long expirationMillis, Map<String, Object> extraClaims) {
-        JwtService issuer = new JwtService();
-        ReflectionTestUtils.setField(issuer, "secret", ReflectionTestUtils.getField(jwtService, "secret"));
-        ReflectionTestUtils.setField(issuer, "jwtExpiration", expirationMillis);
+        JwtService issuer = new JwtService(new JwtProperties(jwtSecret, Duration.ofMillis(expirationMillis)));
         Map<String, Object> claims = new java.util.HashMap<>(extraClaims);
         claims.put("id", UUID.randomUUID().toString());
         return issuer.generateToken(claims, "juan@email.com");

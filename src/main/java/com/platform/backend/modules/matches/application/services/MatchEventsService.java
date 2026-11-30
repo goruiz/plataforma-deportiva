@@ -23,6 +23,7 @@ import com.platform.backend.shared.infraestructure.security.CreatorAccess;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -75,8 +76,9 @@ public class MatchEventsService implements IMatchEventsService {
     }
 
     @Override
+    @Transactional
     public MatchEventResponse create(CreateMatchEventRequest request) {
-        MatchesEntity match = findMatchOrThrow(request.getMatchId());
+        MatchesEntity match = findMatchLockedOrThrow(request.getMatchId());
         requireAdminOrCreatorOfEventOf(match);
         validateEvent(match, request.getTeamId(), request.getPlayerId(), request.getEventType(),
                 request.getReplacedPlayerId(), null);
@@ -86,14 +88,16 @@ public class MatchEventsService implements IMatchEventsService {
     }
 
     @Override
+    @Transactional
     public MatchEventResponse update(UUID id, UpdateMatchEventRequest request) {
         MatchEventsEntity matchEvent = findActiveOrThrow(id);
         MatchesEntity storedMatch = findMatchOrThrow(matchEvent.getMatchId());
         requireAdminOrCreatorOfEventOf(storedMatch);
 
         // The request only carries what changes: whatever it leaves out stays as it was, and the result must be valid.
-        MatchesEntity match = request.getMatchId() == null ? storedMatch : findMatchOrThrow(request.getMatchId());
-        if (match != storedMatch) {
+        MatchesEntity match = findMatchLockedOrThrow(
+                request.getMatchId() == null ? storedMatch.getId() : request.getMatchId());
+        if (!match.getId().equals(storedMatch.getId())) {
             requireAdminOrCreatorOfEventOf(match);
         }
         validateEvent(match,
@@ -109,6 +113,7 @@ public class MatchEventsService implements IMatchEventsService {
     }
 
     @Override
+    @Transactional
     public void delete(UUID id) {
         MatchEventsEntity matchEvent = findActiveOrThrow(id);
         requireAdminOrCreatorOfEventOf(findMatchOrThrow(matchEvent.getMatchId()));
@@ -117,6 +122,7 @@ public class MatchEventsService implements IMatchEventsService {
     }
 
     @Override
+    @Transactional
     public void hardDelete(UUID id) {
         MatchEventsEntity matchEvent = matchEventRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Match event not found with id: " + id));
@@ -132,6 +138,15 @@ public class MatchEventsService implements IMatchEventsService {
     // The match is a plain id, so nothing else checks it: it must exist (and, for a restricted caller, be theirs).
     private MatchesEntity findMatchOrThrow(UUID matchId) {
         return matchRepository.findActiveById(matchId)
+                .orElseThrow(() -> new FieldValidationException(MATCH_FIELD, MatchError.MATCH_NOT_FOUND.name()));
+    }
+
+    /**
+     * The match is locked until the transaction ends: the limit of substitutions is counted from the events already
+     * saved, so two requests at once would both see room for one more.
+     */
+    private MatchesEntity findMatchLockedOrThrow(UUID matchId) {
+        return matchRepository.findActiveByIdForUpdate(matchId)
                 .orElseThrow(() -> new FieldValidationException(MATCH_FIELD, MatchError.MATCH_NOT_FOUND.name()));
     }
 

@@ -19,6 +19,12 @@ public interface IMatchRepository {
 
     Optional<MatchesEntity> findActiveById(UUID id);
 
+    /**
+     * Like {@link #findActiveById} but locks the row until the end of the transaction, so whoever changes what depends
+     * on the match (its events, for the limit of substitutions) waits for the one before instead of racing it.
+     */
+    Optional<MatchesEntity> findActiveByIdForUpdate(UUID id);
+
     /** The active matches with those ids that the caller sees, in one query. */
     List<MatchesEntity> findAllActiveByIds(Collection<UUID> ids);
 

@@ -1,94 +1,115 @@
 package com.platform.backend.shared.infraestructure.ratelimit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.platform.backend.shared.domain.exception.GenericErrorMessage;
+import com.platform.backend.shared.infraestructure.exceptions.ApiErrorWriter;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
- * Slows down, per IP, the requests that can be used to guess a secret (a password, a team code) or to make the server
- * send email. Each path has its own allowance.
+ * Slows down, per client, the requests of {@link RateLimitedEndpoint}: the ones that can be used to guess a secret, to
+ * create accounts in bulk or to make the server send email. Each one has its own allowance
+ * ({@link RateLimitProperties}).
+ *
+ * <p>The client is the address of the connection. The {@code X-Forwarded-For} headers are not read here, because
+ * anybody can send them and rotating them would skip the limit: behind a proxy, Tomcat replaces the address with the
+ * forwarded one only when the proxy is a trusted one ({@code server.forward-headers-strategy=native}).
  */
 public class LoginRateLimiterFilter extends OncePerRequestFilter {
 
-    private record RateLimit(int capacity, Duration window) {}
+    /** What is known of one client on one endpoint. */
+    private static final class TrackedBucket {
+        private final Bucket bucket;
+        private final Duration window;
+        private volatile long lastSeenNanos;
 
-    private static final Map<String, RateLimit> LIMITS_BY_PATH = Map.of(
-            "/users/auth/login", new RateLimit(5, Duration.ofMinutes(1)),
-            "/users/auth/forgot-password", new RateLimit(3, Duration.ofMinutes(15)),
-            "/users/auth/resend-verification", new RateLimit(3, Duration.ofMinutes(15)),
-            "/users/auth/delete-account", new RateLimit(5, Duration.ofMinutes(1)),
-            "/players/join-by-code", new RateLimit(10, Duration.ofMinutes(1))
-    );
+        private TrackedBucket(Bucket bucket, Duration window, long nowNanos) {
+            this.bucket = bucket;
+            this.window = window;
+            this.lastSeenNanos = nowNanos;
+        }
 
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
-    private final ObjectMapper objectMapper = new ObjectMapper();
+        private boolean isIdleSince(long nowNanos) {
+            return nowNanos - lastSeenNanos > window.toNanos();
+        }
+    }
+
+    private final Map<String, RateLimitedEndpoint> endpointsByPath = Arrays.stream(RateLimitedEndpoint.values())
+            .collect(Collectors.toUnmodifiableMap(RateLimitedEndpoint::getPath, Function.identity()));
+    private final Map<String, TrackedBucket> buckets = new ConcurrentHashMap<>();
+    private final AtomicLong nextCleanupNanos;
+
+    private final RateLimitProperties properties;
+    private final ApiErrorWriter apiErrorWriter;
+
+    public LoginRateLimiterFilter(RateLimitProperties properties, ApiErrorWriter apiErrorWriter) {
+        this.properties = properties;
+        this.apiErrorWriter = apiErrorWriter;
+        this.nextCleanupNanos = new AtomicLong(System.nanoTime() + properties.cleanupInterval().toNanos());
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equalsIgnoreCase(request.getMethod())
-                || !LIMITS_BY_PATH.containsKey(request.getServletPath());
+        return !HttpMethod.POST.matches(request.getMethod()) || !endpointsByPath.containsKey(request.getServletPath());
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String ip = resolveClientIp(request);
-        String path = request.getServletPath();
-        Bucket bucket = buckets.computeIfAbsent(ip + ":" + path, k -> buildBucket(LIMITS_BY_PATH.get(path)));
+        long nowNanos = System.nanoTime();
+        forgetIdleClients(nowNanos);
 
-        if (bucket.tryConsume(1)) {
+        RateLimitedEndpoint endpoint = endpointsByPath.get(request.getServletPath());
+        TrackedBucket tracked = buckets.computeIfAbsent(
+                request.getRemoteAddr() + ":" + endpoint, key -> newTrackedBucket(endpoint, nowNanos));
+        tracked.lastSeenNanos = nowNanos;
+
+        if (tracked.bucket.tryConsume(1)) {
             chain.doFilter(request, response);
         } else {
-            writeTooManyRequestsResponse(response);
+            apiErrorWriter.write(response, HttpStatus.TOO_MANY_REQUESTS, GenericErrorMessage.TOO_MANY_REQUESTS);
         }
     }
 
-    private Bucket buildBucket(RateLimit rateLimit) {
-        Bandwidth limit = Bandwidth.builder()
-                .capacity(rateLimit.capacity())
-                .refillIntervally(rateLimit.capacity(), rateLimit.window())
+    private TrackedBucket newTrackedBucket(RateLimitedEndpoint endpoint, long nowNanos) {
+        RateLimitProperties.Limit limit = properties.limits().get(endpoint);
+        Bandwidth bandwidth = Bandwidth.builder()
+                .capacity(limit.capacity())
+                .refillIntervally(limit.capacity(), limit.window())
                 .build();
-        return Bucket.builder()
-                .addLimit(limit)
-                .build();
+        return new TrackedBucket(Bucket.builder().addLimit(bandwidth).build(), limit.window(), nowNanos);
     }
 
-    // Prioriza X-Forwarded-For para funcionar correctamente detrás de proxies/load balancers
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            return realIp.trim();
-        }
-        return request.getRemoteAddr();
+    /** How many clients are being tracked; the test of the cleanup reads it. */
+    int trackedClientCount() {
+        return buckets.size();
     }
 
-    private void writeTooManyRequestsResponse(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-
-        Map<String, Object> body = Map.of(
-                "timestamp", System.currentTimeMillis(),
-                "status", HttpStatus.TOO_MANY_REQUESTS.value(),
-                "error", "Too Many Requests",
-                "message", "Too many requests. Please try again later."
-        );
-        objectMapper.writeValue(response.getWriter(), body);
+    /**
+     * A client that has not asked for longer than its window has its allowance full again, so forgetting it changes
+     * nothing for it; without this the map would grow with every address that ever called.
+     */
+    private void forgetIdleClients(long nowNanos) {
+        long dueAt = nextCleanupNanos.get();
+        if (nowNanos - dueAt < 0 || !nextCleanupNanos.compareAndSet(dueAt, nowNanos + properties.cleanupInterval().toNanos())) {
+            return;
+        }
+        buckets.values().removeIf(tracked -> tracked.isIdleSince(nowNanos));
     }
 }

@@ -1,16 +1,17 @@
 package com.platform.backend.modules.users.domain.entities;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import org.hibernate.annotations.Filter;
-import com.platform.backend.shared.domain.tenancy.TenantFilters;
-import com.platform.backend.shared.domain.tenancy.OrganizationOwned;
-import com.platform.backend.shared.infraestructure.tenancy.OrganizationOwnerListener;
 import com.platform.backend.shared.domain.entities.BaseEntity;
 import com.platform.backend.shared.domain.interfaces.HasUniqueField;
+import com.platform.backend.shared.domain.tenancy.OrganizationOwned;
+import com.platform.backend.shared.domain.tenancy.TenantFilters;
+import com.platform.backend.shared.infraestructure.tenancy.OrganizationOwnerListener;
 import jakarta.persistence.*;
+import org.hibernate.annotations.Filter;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Entity
@@ -49,8 +50,8 @@ public class UsersEntity extends BaseEntity implements HasUniqueField, Organizat
     private LocalDateTime emailVerifiedAt;
 
     /**
-     * A token issued before this moment no longer opens a session: signing out or deleting the account sets it. It is
-     * ignored when the entity becomes the claims of a token (see {@code JwtService#generateToken(Object, String)}).
+     * A token issued before this moment no longer opens a session: signing out or deleting the account sets it. It
+     * never leaves the server: a token only carries the claims the login chooses (see {@code JwtClaims}).
      */
     @JsonIgnore
     @Column(name = "tokens_valid_after")
@@ -100,6 +101,14 @@ public class UsersEntity extends BaseEntity implements HasUniqueField, Organizat
     public boolean isEmailVerified() { return emailVerifiedAt != null; }
 
     @JsonIgnore
+    /**
+     * Every token issued before now stops working. Truncated to milliseconds because that is the precision of the
+     * issue time a token carries ({@code JwtClaims.ISSUED_AT_MILLIS}): a session issued right after must stay valid.
+     */
+    public void closeOpenSessions() {
+        this.tokensValidAfter = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+    }
+
     public LocalDateTime getTokensValidAfter() { return tokensValidAfter; }
     public void setTokensValidAfter(LocalDateTime tokensValidAfter) { this.tokensValidAfter = tokensValidAfter; }
 

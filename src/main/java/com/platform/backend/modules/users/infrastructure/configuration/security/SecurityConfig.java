@@ -1,9 +1,12 @@
 package com.platform.backend.modules.users.infrastructure.configuration.security;
 
+import com.platform.backend.shared.infraestructure.exceptions.ApiErrorWriter;
 import com.platform.backend.shared.infraestructure.ratelimit.LoginRateLimiterFilter;
+import com.platform.backend.shared.infraestructure.ratelimit.RateLimitProperties;
 import com.platform.backend.shared.infraestructure.security.jwt.JwtAuthenticationEntryPoint;
 import com.platform.backend.shared.infraestructure.security.jwt.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -29,6 +32,7 @@ import java.util.List;
 @EnableWebSecurity
 // Lets controllers restrict endpoints with @PreAuthorize (see AccessRules): platform-wide settings are for the owner only.
 @EnableMethodSecurity
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class SecurityConfig {
 
     @Bean
@@ -69,8 +73,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public LoginRateLimiterFilter loginRateLimiterFilter() {
-        return new LoginRateLimiterFilter();
+    public LoginRateLimiterFilter loginRateLimiterFilter(RateLimitProperties rateLimitProperties,
+                                                         ApiErrorWriter apiErrorWriter) {
+        return new LoginRateLimiterFilter(rateLimitProperties, apiErrorWriter);
     }
 
     @Bean

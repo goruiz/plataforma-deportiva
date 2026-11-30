@@ -1,5 +1,6 @@
 package com.platform.backend.modules.users.presentation.requests.RegisterRequest;
 
+import com.platform.backend.shared.infraestructure.security.password.PasswordPolicy;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Past;
@@ -17,7 +18,7 @@ public class RegisterRequest {
     private String email;
 
     @NotBlank
-    @Size(min = 8)
+    @Size(min = PasswordPolicy.MIN_LENGTH, max = PasswordPolicy.MAX_LENGTH)
     private String password;
 
     // Optional: the open registration only asks for credentials (the profile is completed afterwards), but whoever

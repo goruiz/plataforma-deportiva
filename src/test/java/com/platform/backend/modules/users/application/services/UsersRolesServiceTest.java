@@ -116,6 +116,16 @@ class UsersRolesServiceTest {
     }
 
     @Test
+    void create_whenARoleIsAssigned_thenTheSessionsOfTheAccountAreClosedBecauseTheRoleTravelsInTheToken() {
+        TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
+
+        usersRolesService.create(assign(ordinaryRole));
+
+        assertThat(user.getTokensValidAfter()).isNotNull();
+        verify(userRepository).save(user);
+    }
+
+    @Test
     void delete_whenAnOrganizationAdministratorRemovesTheOwnerRole_thenItIsDenied() {
         TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
         UsersRolesEntity assignment = assignmentOf(ownerRole);
@@ -133,5 +143,16 @@ class UsersRolesServiceTest {
         usersRolesService.delete(assignment.getId());
 
         assertThat(assignment.getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    void delete_whenARoleIsRemoved_thenTheSessionsOfTheAccountAreClosed() {
+        TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
+        UsersRolesEntity assignment = assignmentOf(ordinaryRole);
+
+        usersRolesService.delete(assignment.getId());
+
+        assertThat(user.getTokensValidAfter()).isNotNull();
+        verify(userRepository).save(user);
     }
 }

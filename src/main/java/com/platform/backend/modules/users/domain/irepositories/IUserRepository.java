@@ -42,6 +42,12 @@ public interface IUserRepository {
      */
     boolean hasSessionValidAt(UUID id, LocalDateTime issuedAt);
 
+    /**
+     * Closes the open sessions of every active account of the organization: a token issued before {@code at} stops
+     * working. Answers how many accounts were reached. One statement, not a load of the accounts.
+     */
+    int closeSessionsOfOrganization(UUID organizationId, LocalDateTime at);
+
     /** Whether the active account with that email has confirmed it. Scalar for the same reason. */
     boolean hasVerifiedEmail(String email);
 

@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -72,11 +74,23 @@ public class OrganizationsService implements IOrganizationsService {
         validateNameIsFree(request, id);
         validateStatus(request.getStatus());
 
+        boolean beingSuspended = isBeingSuspended(organization, request);
         organizationMapper.updateEntity(organization, request);
         if (request.getDescription() != null) {
             organization.setDescription(blankToNull(request.getDescription()));
         }
-        return organizationMapper.toResponse(organizationRepository.save(organization));
+        OrganizationsEntity saved = organizationRepository.save(organization);
+        if (beingSuspended) {
+            // Login already refuses a suspended organization; the sessions it still has open must stop too, instead of
+            // working until their token expires.
+            userRepository.closeSessionsOfOrganization(id, LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS));
+        }
+        return organizationMapper.toResponse(saved);
+    }
+
+    private boolean isBeingSuspended(OrganizationsEntity organization, UpdateOrganizationRequest request) {
+        return OrganizationStatus.SUSPENDED.name().equals(request.getStatus())
+                && !OrganizationStatus.SUSPENDED.name().equals(organization.getStatus());
     }
 
     @Transactional

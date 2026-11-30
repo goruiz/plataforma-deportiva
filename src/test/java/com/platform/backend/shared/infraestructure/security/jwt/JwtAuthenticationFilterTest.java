@@ -9,14 +9,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.test.util.ReflectionTestUtils;
+import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import java.util.concurrent.atomic.AtomicReference;
 
 class JwtAuthenticationFilterTest {
 
@@ -175,10 +174,7 @@ class JwtAuthenticationFilterTest {
     }
 
     private JwtService buildJwtService(String secret, long expirationMillis) {
-        JwtService jwtService = new JwtService();
-        ReflectionTestUtils.setField(jwtService, "secret", secret);
-        ReflectionTestUtils.setField(jwtService, "jwtExpiration", expirationMillis);
-        return jwtService;
+        return new JwtService(new JwtProperties(secret, Duration.ofMillis(expirationMillis)));
     }
 
     private String bearer(JwtService tokenIssuer) {

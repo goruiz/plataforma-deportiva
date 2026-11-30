@@ -90,7 +90,7 @@ class UsersServiceVerificationTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(newAccount);
         when(passwordEncoder.encode("password123")).thenReturn("hashed");
         when(userRepository.save(newAccount)).thenReturn(newAccount);
-        when(jwtService.generateToken(newAccount, EMAIL)).thenReturn("jwt-token");
+        when(jwtService.generateToken(anyMap(), eq(EMAIL))).thenReturn("jwt-token");
     }
 
     // ─── register ───────────────────────────────────────────────────────────────

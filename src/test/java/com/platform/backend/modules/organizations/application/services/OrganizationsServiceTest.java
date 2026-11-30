@@ -28,6 +28,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -111,6 +112,41 @@ class OrganizationsServiceTest {
 
         assertThat(response.getStatus()).isEqualTo(OrganizationStatus.SUSPENDED.name());
         assertThat(organization.isSuspended()).isTrue();
+    }
+
+    @Test
+    void update_whenSuspending_thenTheOpenSessionsOfItsAccountsAreClosed() {
+        givenTheOrganizationExists();
+        UpdateOrganizationRequest request = new UpdateOrganizationRequest();
+        request.setStatus(OrganizationStatus.SUSPENDED.name());
+
+        organizationsService.update(organization.getId(), request);
+
+        verify(userRepository).closeSessionsOfOrganization(eq(organization.getId()), any(java.time.LocalDateTime.class));
+    }
+
+    @Test
+    void update_whenItIsAlreadySuspendedAndStaysSo_thenSessionsAreNotClosedAgain() {
+        givenTheOrganizationExists();
+        organization.setStatus(OrganizationStatus.SUSPENDED.name());
+        UpdateOrganizationRequest request = new UpdateOrganizationRequest();
+        request.setStatus(OrganizationStatus.SUSPENDED.name());
+
+        organizationsService.update(organization.getId(), request);
+
+        verify(userRepository, never()).closeSessionsOfOrganization(any(), any());
+    }
+
+    @Test
+    void update_whenReactivating_thenSessionsAreNotTouched() {
+        givenTheOrganizationExists();
+        organization.setStatus(OrganizationStatus.SUSPENDED.name());
+        UpdateOrganizationRequest request = new UpdateOrganizationRequest();
+        request.setStatus(OrganizationStatus.ACTIVE.name());
+
+        organizationsService.update(organization.getId(), request);
+
+        verify(userRepository, never()).closeSessionsOfOrganization(any(), any());
     }
 
     @Test

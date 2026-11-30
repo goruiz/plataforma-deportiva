@@ -85,6 +85,7 @@ class MatchEventsServiceTest {
         match.setAwayTeamId(UUID.randomUUID());
 
         lenient().when(matchRepository.findActiveById(match.getId())).thenReturn(Optional.of(match));
+        lenient().when(matchRepository.findActiveByIdForUpdate(match.getId())).thenReturn(Optional.of(match));
         lenient().when(playerRepository.findActiveById(homePlayer.getId())).thenReturn(Optional.of(homePlayer));
         lenient().when(teamMemberRepository.existsActiveByPlayerIdAndTeamId(homePlayer.getId(), homeTeam.getId())).thenReturn(true);
         lenient().when(matchEventRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));

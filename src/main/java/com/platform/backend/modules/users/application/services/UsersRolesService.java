@@ -16,6 +16,7 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -55,6 +56,7 @@ public class UsersRolesService implements IUsersRolesService {
     }
 
     @Override
+    @Transactional
     public UsersRolesResponse create(CreateUsersRolesRequest request) {
         UsersEntity user = userRepository.findActiveById(request.getUserId())
                 .orElseThrow(() -> new EntityNotFoundException("User not found with id: " + request.getUserId()));
@@ -66,24 +68,39 @@ public class UsersRolesService implements IUsersRolesService {
         usersRoles.setUser(user);
         usersRoles.setRole(role);
 
-        return usersRolesMapper.toResponse(usersRolesRepository.save(usersRoles));
+        UsersRolesEntity saved = usersRolesRepository.save(usersRoles);
+        closeSessionsOf(user);
+        return usersRolesMapper.toResponse(saved);
     }
 
     @Override
+    @Transactional
     public void delete(UUID id) {
         UsersRolesEntity usersRoles = usersRolesRepository.findActiveById(id)
                 .orElseThrow(() -> new EntityNotFoundException("User-role assignment not found with id: " + id));
         requireOwnerToHandleOwnerRole(usersRoles.getRole().getId());
         usersRoles.setDeletedAt(LocalDateTime.now());
         usersRolesRepository.delete(usersRoles);
+        closeSessionsOf(usersRoles.getUser());
     }
 
     @Override
+    @Transactional
     public void hardDelete(UUID id) {
         UsersRolesEntity usersRoles = usersRolesRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("User-role assignment not found with id: " + id));
         requireOwnerToHandleOwnerRole(usersRoles.getRole().getId());
         usersRolesRepository.hardDelete(usersRoles);
+        closeSessionsOf(usersRoles.getUser());
+    }
+
+    /**
+     * Whether the account is an administrator or the platform owner travels in its token, so a token issued before the
+     * change would keep the old role until it expires: the account signs in again to get the new one.
+     */
+    private void closeSessionsOf(UsersEntity user) {
+        user.closeOpenSessions();
+        userRepository.save(user);
     }
 
     /** The platform owner role is how the system's seller is told apart from its customers: customers must not be able to grant it. */

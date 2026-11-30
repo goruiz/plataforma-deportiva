@@ -59,6 +59,11 @@ public class UserRepository implements IUserRepository {
     }
 
     @Override
+    public int closeSessionsOfOrganization(UUID organizationId, LocalDateTime at) {
+        return usersJpaRepository.closeSessionsOfOrganization(organizationId, at);
+    }
+
+    @Override
     public boolean hasVerifiedEmail(String email) {
         return usersJpaRepository.existsWithVerifiedEmail(email);
     }

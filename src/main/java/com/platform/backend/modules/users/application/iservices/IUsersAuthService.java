@@ -29,7 +29,8 @@ public interface IUsersAuthService {
 
     UpdateProfileResponse updateProfile(UpdateProfileRequest request, String email);
 
-    void changePassword(ChangePasswordRequest request, String email);
+    /** Closes every open session of the account and answers with a new one, so the caller stays signed in. */
+    AuthResponse changePassword(ChangePasswordRequest request, String email);
 
     void requestPasswordReset(ForgotPasswordRequest request);
 

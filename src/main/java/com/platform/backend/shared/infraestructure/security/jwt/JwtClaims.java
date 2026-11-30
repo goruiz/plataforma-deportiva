@@ -1,8 +1,14 @@
 package com.platform.backend.shared.infraestructure.security.jwt;
 
-/** Names of the claims the login puts in the JWT beyond the user's id and name. */
+/** Names of the claims the login puts in the JWT. */
 public final class JwtClaims {
 
+    public static final String ID = "id";
+    public static final String FIRST_NAME = "firstName";
+    public static final String MIDDLE_NAME = "middleName";
+    public static final String LAST_NAME = "lastName";
+    public static final String SECOND_LAST_NAME = "secondLastName";
+    public static final String CLIENT_TYPE = "clientType";
     public static final String ADMIN = "admin";
     public static final String PLATFORM_OWNER = "platformOwner";
     public static final String ORGANIZATION_ID = "organizationId";

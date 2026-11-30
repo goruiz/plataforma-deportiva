@@ -36,6 +36,7 @@ public class MenuController {
 
     private final IMenuService menuService;
 
+    @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
     @GetMapping
     public ResponseEntity<ApiResponse<List<MenuTreeResponse>>> getAll() {
         return ResponseEntity.ok(ApiResponse.ok(menuService.getAll()));
@@ -47,6 +48,7 @@ public class MenuController {
         return ResponseEntity.ok(ApiResponse.ok(menuService.getForUser(principal.getId())));
     }
 
+    @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<MenuResponse>> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(menuService.getById(id)));

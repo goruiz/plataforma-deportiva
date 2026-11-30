@@ -30,16 +30,19 @@ public class UsersRolesController {
 
     private final IUsersRolesService usersRolesService;
 
+    @PreAuthorize(AccessRules.ADMIN_ONLY)
     @GetMapping
     public ResponseEntity<ApiResponse<List<UsersRolesResponse>>> getAll() {
         return ResponseEntity.ok(ApiResponse.ok(usersRolesService.getAll()));
     }
 
+    @PreAuthorize(AccessRules.ADMIN_ONLY)
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UsersRolesResponse>> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok(usersRolesService.getById(id)));
     }
 
+    @PreAuthorize(AccessRules.ADMIN_ONLY)
     @GetMapping("/by-user/{userId}")
     public ResponseEntity<ApiResponse<List<UsersRolesResponse>>> getByUserId(@PathVariable UUID userId) {
         return ResponseEntity.ok(ApiResponse.ok(usersRolesService.getByUserId(userId)));

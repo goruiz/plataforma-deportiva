@@ -48,6 +48,15 @@ public interface UsersJpaRepository
             """, nativeQuery = true)
     boolean existsWithVerifiedEmail(@Param("email") String email);
 
+    // Native on purpose, like the other writes here: whoever suspends an organization is the platform owner, who sees
+    // every account, but the statement must not depend on the organization filter of the session.
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE users SET tokens_valid_after = :at
+            WHERE organization_id = :organizationId AND deleted_at IS NULL
+            """, nativeQuery = true)
+    int closeSessionsOfOrganization(@Param("organizationId") UUID organizationId, @Param("at") LocalDateTime at);
+
     // Native on purpose: the account of a player is moved by whoever changes the player's team, who is an administrator
     // of another organization or none, and so does not see the account through the organization filter. Whoever holds
     // one of the privileged roles (an administrator, the owner) is never moved: their organization is their employer.

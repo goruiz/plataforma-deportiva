@@ -61,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -118,7 +119,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode("password123")).thenReturn("hashed_password");
         when(userRepository.save(usersEntity)).thenReturn(usersEntity);
-        when(jwtService.generateToken(usersEntity, "juan@email.com")).thenReturn("jwt-token");
+        when(jwtService.generateToken(anyMap(), eq("juan@email.com"))).thenReturn("jwt-token");
 
         RegisterResponse response = usersAuthService.register(registerRequest);
 
@@ -133,7 +134,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -150,7 +151,7 @@ class UsersServiceTest {
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
         when(roleRepository.findActiveById(mobileUserRoleId)).thenReturn(Optional.of(mobileUserRole));
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -165,7 +166,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -181,7 +182,7 @@ class UsersServiceTest {
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
         when(roleRepository.findActiveById(missingRoleId)).thenReturn(Optional.empty());
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         RegisterResponse response = usersAuthService.register(registerRequest);
 
@@ -196,7 +197,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -211,7 +212,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -228,7 +229,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -244,7 +245,7 @@ class UsersServiceTest {
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
-        when(jwtService.generateToken(any(UsersEntity.class), anyString())).thenReturn("token");
+        when(jwtService.generateToken(anyMap(), anyString())).thenReturn("token");
 
         usersAuthService.register(registerRequest);
 
@@ -540,6 +541,23 @@ class UsersServiceTest {
     }
 
     @Test
+    void changePassword_whenItSucceeds_thenOpenSessionsAreClosedAndTheCallerGetsANewToken() {
+        when(userRepository.findActiveByEmail("juan@email.com")).thenReturn(Optional.of(usersEntity));
+        when(passwordEncoder.matches("password123", "hashed_password")).thenReturn(true);
+        when(passwordEncoder.matches("brand-new-pass", "hashed_password")).thenReturn(false);
+        when(passwordEncoder.encode("brand-new-pass")).thenReturn("hashed_new_password");
+        when(jwtService.generateToken(anyMap(), eq("juan@email.com"))).thenReturn("new-token");
+        LocalDateTime before = LocalDateTime.now().minusSeconds(1);
+
+        AuthResponse response = usersAuthService.changePassword(
+                buildChangePasswordRequest("password123", "brand-new-pass"), "juan@email.com");
+
+        // A token stolen before the change stops working; the one in the response is issued after the cutoff.
+        assertThat(usersEntity.getTokensValidAfter()).isAfter(before).isBeforeOrEqualTo(LocalDateTime.now());
+        assertThat(response.getToken()).isEqualTo("new-token");
+    }
+
+    @Test
     void changePassword_whenCurrentPasswordIsWrong_thenRejectCurrentPasswordFieldWithoutSaving() {
         when(userRepository.findActiveByEmail("juan@email.com")).thenReturn(Optional.of(usersEntity));
         when(passwordEncoder.matches("wrong-password", "hashed_password")).thenReturn(false);
@@ -585,7 +603,7 @@ class UsersServiceTest {
 
         usersAuthService.requestPasswordReset(request);
 
-        verify(emailService, never()).sendPasswordReset(anyString(), any(), anyString());
+        verify(emailService, never()).sendPasswordResetInBackground(anyString(), any(), anyString());
         verify(passwordResetTokenRepository, never()).save(any());
     }
 
@@ -598,7 +616,7 @@ class UsersServiceTest {
 
         usersAuthService.requestPasswordReset(request);
 
-        verify(emailService, never()).sendPasswordReset(anyString(), any(), anyString());
+        verify(emailService, never()).sendPasswordResetInBackground(anyString(), any(), anyString());
         verify(passwordResetTokenRepository, never()).save(any());
     }
 
@@ -616,7 +634,7 @@ class UsersServiceTest {
         usersAuthService.requestPasswordReset(request);
 
         verify(passwordResetTokenRepository).save(tokenCaptor.capture());
-        verify(emailService).sendPasswordReset(
+        verify(emailService).sendPasswordResetInBackground(
                 eq("juan@email.com"), eq("Juan"), rawTokenCaptor.capture());
         PasswordResetTokenEntity savedToken = tokenCaptor.getValue();
         String rawToken = rawTokenCaptor.getValue();
@@ -630,20 +648,6 @@ class UsersServiceTest {
         assertThat(savedToken.getExpiresAt())
                 .isAfter(LocalDateTime.now())
                 .isBefore(LocalDateTime.now().plusMinutes(31));
-    }
-
-    @Test
-    void requestPasswordReset_whenEmailDeliveryFails_thenKeepResponseGeneric() {
-        ForgotPasswordRequest request = new ForgotPasswordRequest();
-        request.setEmail("juan@email.com");
-        when(userRepository.findActiveByEmail("juan@email.com")).thenReturn(Optional.of(usersEntity));
-        doThrow(new EmailDeliveryException("Could not send email", new RuntimeException()))
-                .when(emailService)
-                .sendPasswordReset(eq("juan@email.com"), any(), anyString());
-
-        usersAuthService.requestPasswordReset(request);
-
-        verify(passwordResetTokenRepository).save(any(PasswordResetTokenEntity.class));
     }
 
     @Test
@@ -668,6 +672,8 @@ class UsersServiceTest {
         usersAuthService.resetPassword(request);
 
         assertThat(usersEntity.getPassword()).isEqualTo("hashed_new_password");
+        // Whoever lost the password may have lost it to somebody who is signed in: every open session is closed.
+        assertThat(usersEntity.getTokensValidAfter()).isNotNull();
         assertThat(resetToken.getUsedAt()).isNotNull();
         verify(userRepository).save(usersEntity);
         verify(passwordResetTokenRepository).save(resetToken);
