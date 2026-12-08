@@ -85,9 +85,16 @@ public class PlayerEligibilityPolicy {
      * them strictly.
      */
     public void requireNotExcluded(PlayersEntity player, TeamsEntity team) {
-        reasonWhyNot(player, team)
-                .filter(reason -> !MISSING_DATA.contains(reason))
-                .ifPresent(PlayerEligibilityPolicy::refuse);
+        definiteReasonWhyNot(player, team).ifPresent(PlayerEligibilityPolicy::refuse);
+    }
+
+    /** The same judgement as {@link #requireNotExcluded}, for who must not be told the reason (it is about someone else). */
+    public boolean isExcluded(PlayersEntity player, TeamsEntity team) {
+        return definiteReasonWhyNot(player, team).isPresent();
+    }
+
+    private Optional<CategoryEligibilityError> definiteReasonWhyNot(PlayersEntity player, TeamsEntity team) {
+        return reasonWhyNot(player, team).filter(reason -> !MISSING_DATA.contains(reason));
     }
 
     /** A refusal that is no field's: a 400 whose {@code message} is the reason's code. */

@@ -16,6 +16,9 @@ public interface IEventsCategoriesRepository {
 
     Optional<EventsCategoriesEntity> findActiveById(UUID id);
 
+    /** The categories an event is open to (its active links); none means it is open to every category. */
+    List<EventsCategoriesEntity> findAllActiveByEventId(UUID eventId);
+
     boolean existsActiveByCategoryId(UUID categoryId);
 
     void delete(EventsCategoriesEntity eventsCategories);

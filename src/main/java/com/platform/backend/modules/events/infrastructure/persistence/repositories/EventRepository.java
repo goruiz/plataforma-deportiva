@@ -1,6 +1,7 @@
 package com.platform.backend.modules.events.infrastructure.persistence.repositories;
 
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
+import com.platform.backend.modules.events.domain.enums.EventStatus;
 import com.platform.backend.modules.events.domain.filters.EventListFilter;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
 import com.platform.backend.modules.events.infrastructure.persistence.jpa.EventSpecifications;
@@ -13,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +39,15 @@ public class EventRepository implements IEventRepository {
     @Override
     public List<EventsEntity> findAllActive() {
         return eventsJpaRepository.findAllByDeletedAtIsNull();
+    }
+
+    @Override
+    public List<EventsEntity> findAllActiveNotClosed() {
+        List<String> closedStatuses = Arrays.stream(EventStatus.values())
+                .filter(EventStatus::isClosed)
+                .map(EventStatus::name)
+                .toList();
+        return eventsJpaRepository.findAllActiveWhereStatusNotIn(closedStatuses);
     }
 
     @Override

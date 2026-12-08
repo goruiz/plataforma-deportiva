@@ -30,6 +30,14 @@ public class CreateEventRequest {
     @Min(1)
     private Integer maxPlayersPerTeam;
 
+    /** Optional: the fewest teams the event needs before its calendar can be generated (a match needs two). */
+    @Min(2)
+    private Integer minTeams;
+
+    /** Optional: the most teams the event takes; once it has them no more can be enrolled. */
+    @Min(2)
+    private Integer maxTeams;
+
     /**
      * Optional: the event type is what the mobile app lists events by, and it still sends it. The admin panel does not
      * ask for it (what it calls the event type is the format) and the event gets the configured default type.

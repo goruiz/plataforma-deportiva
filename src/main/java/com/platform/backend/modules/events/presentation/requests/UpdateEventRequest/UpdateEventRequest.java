@@ -27,6 +27,14 @@ public class UpdateEventRequest {
     @Min(1)
     private Integer maxPlayersPerTeam;
 
+    /** Null leaves the minimum as it is, so one already set can be changed but not cleared (like the players per team). */
+    @Min(2)
+    private Integer minTeams;
+
+    /** Null leaves the maximum as it is, so one already set can be raised or lowered but not cleared. */
+    @Min(2)
+    private Integer maxTeams;
+
     private UUID idEventType;
 
     /** Null leaves the current format untouched, so a format already set can be changed but not cleared. */

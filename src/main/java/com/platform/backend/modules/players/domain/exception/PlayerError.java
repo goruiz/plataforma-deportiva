@@ -18,5 +18,14 @@ public enum PlayerError {
     TEAM_ADMIN_REQUIRES_TEAM,
 
     /** A person shared with another organization cannot be erased by one: it can only take them out of its own team. */
-    PLAYS_FOR_ANOTHER_ORGANIZATION
+    PLAYS_FOR_ANOTHER_ORGANIZATION,
+
+    /** The caller is not an administrator nor a team manager of that team, so its roster is not theirs to change (a 403). */
+    NOT_ALLOWED_FOR_TEAM,
+
+    /**
+     * A team manager asked to invite someone the team's category will not admit. It does not say why (gender or age of a
+     * person who is not theirs to know), only that the invitation is not possible.
+     */
+    CANNOT_INVITE
 }

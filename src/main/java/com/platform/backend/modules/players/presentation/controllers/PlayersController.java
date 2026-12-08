@@ -69,7 +69,8 @@ public class PlayersController {
 
     // Managing the people of a team (creating, inviting, changing or deleting a player) is the organizer's work.
     // What a player does for themselves (register with a link, join with a code, leave a team) stays open:
-    // leaving checks in the service that it is the caller's own membership.
+    // leaving checks in the service that it is the caller's own membership. The "dirigente de equipo" of a team also
+    // invites to it (/invite-register) and takes players out of it (/remove-from-team); the service checks that too.
     @PreAuthorize(AccessRules.ADMIN_ONLY)
     @PostMapping
     public ResponseEntity<ApiResponse<PlayerResponse>> create(@Valid @RequestBody CreatePlayerRequest request) {
@@ -93,7 +94,8 @@ public class PlayersController {
                 .build());
     }
 
-    @PreAuthorize(AccessRules.ADMIN_ONLY)
+    // Open to the team's "dirigente" as well as to administrators (checked in the service). It is the one invitation they
+    // get: it never says whether the email is registered (/invite does, and stays the organizer's).
     @PostMapping("/invite-register")
     public ResponseEntity<ApiResponse<Void>> inviteRegister(@Valid @RequestBody InviteRegisterRequest request) {
         playersService.inviteRegister(request);

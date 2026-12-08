@@ -21,6 +21,9 @@ public interface IEventRepository {
     /** One page of the active events the caller sees that match the filter, the ones that matter most first. */
     PageResult<EventsEntity> findActivePage(EventListFilter filter, PageQuery pageQuery);
 
+    /** The active events that are not finished or cancelled (including those with no state), which still have a state to reach. */
+    List<EventsEntity> findAllActiveNotClosed();
+
     /** The active events with those ids among the ones the caller sees. */
     List<EventsEntity> findAllActiveByIds(Collection<UUID> ids);
 

@@ -42,6 +42,16 @@ public class TeamsEventsRepository implements ITeamsEventsRepository {
     }
 
     @Override
+    public boolean existsActiveByTeamIdAndEventId(UUID teamId, UUID eventId) {
+        return teamsEventsJpaRepository.existsByTeam_IdAndEvent_IdAndDeletedAtIsNull(teamId, eventId);
+    }
+
+    @Override
+    public long countActiveByEventId(UUID eventId) {
+        return teamsEventsJpaRepository.countByEvent_IdAndDeletedAtIsNull(eventId);
+    }
+
+    @Override
     public void delete(TeamsEventsEntity teamsEvents) {
         teamsEventsJpaRepository.save(teamsEvents);
     }

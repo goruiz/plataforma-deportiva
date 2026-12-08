@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +45,7 @@ public class EventsService implements IEventsService {
 
     private static final String ID_EVENT_FORMAT_FIELD = "idEventFormat";
     private static final String STATUS_FIELD = "status";
+    private static final String MAX_TEAMS_FIELD = "maxTeams";
     private static final String SPORT_COMPLEX_IDS_FIELD = "sportComplexIds";
 
     private final IEventRepository eventRepository;
@@ -92,9 +94,12 @@ public class EventsService implements IEventsService {
         if (request.getName() != null && eventRepository.existsByName(request.getName())) {
             throw new DataIntegrityViolationException("Event name already exists");
         }
+        requireKnownStatusIfSent(request.getStatus());
+        requireTeamLimitsInOrder(request.getMinTeams(), request.getMaxTeams());
         Set<UUID> sportComplexIds = distinctIds(request.getSportComplexIds());
         requireActiveSportComplexes(sportComplexIds);
         EventsEntity event = eventMapper.toEntity(request);
+        event.setStatus(statusOfNewEvent(request.getStatus(), event));
         event.setEventType(resolveEventTypeForNewEvent(request.getIdEventType()));
         if (request.getIdEventFormat() != null) {
             event.setEventFormat(findActiveEventFormat(request.getIdEventFormat()));
@@ -110,7 +115,9 @@ public class EventsService implements IEventsService {
         EventsEntity event = eventRepository.findActiveById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Event not found with id: " + id));
         CreatorAccess.requireAdminOrCreator(event.getCreatedBy());
+        requireKnownStatusIfSent(request.getStatus());
         eventMapper.updateEntity(event, request);
+        requireTeamLimitsInOrder(event.getMinTeams(), event.getMaxTeams());
         if (request.getIdEventType() != null) {
             EventTypesEntity eventType = eventTypeRepository.findActiveById(request.getIdEventType())
                     .orElseThrow(() -> new EntityNotFoundException("Event type not found with id: " + request.getIdEventType()));
@@ -160,6 +167,43 @@ public class EventsService implements IEventsService {
         eventRepository.hardDelete(event);
     }
 
+    @Transactional
+    @Override
+    public int advanceStatuses() {
+        LocalDate today = LocalDate.now();
+        int moved = 0;
+        for (EventsEntity event : eventRepository.findAllActiveNotClosed()) {
+            EventStatus reached = EventStatus.advance(event.getStatus(), event.getStartDate(), event.getEndDate(), today);
+            if (!reached.name().equals(event.getStatus())) {
+                event.setStatus(reached.name());
+                eventRepository.save(event);
+                moved++;
+            }
+        }
+        return moved;
+    }
+
+    /** No state means "not decided": the one sent has to be a real one, and a missing one is left to the dates. */
+    private void requireKnownStatusIfSent(String status) {
+        if (status != null && !EventStatus.isValid(status)) {
+            throw new FieldValidationException(STATUS_FIELD, EventError.INVALID_STATUS.name());
+        }
+    }
+
+    /** What the client chose, or else what the dates say, so an event never starts without a state. */
+    private String statusOfNewEvent(String requestedStatus, EventsEntity event) {
+        if (requestedStatus != null) {
+            return requestedStatus;
+        }
+        return EventStatus.ofDates(event.getStartDate(), event.getEndDate(), LocalDate.now()).name();
+    }
+
+    private void requireTeamLimitsInOrder(Integer minTeams, Integer maxTeams) {
+        if (minTeams != null && maxTeams != null && minTeams > maxTeams) {
+            throw new FieldValidationException(MAX_TEAMS_FIELD, EventError.MIN_TEAMS_ABOVE_MAX_TEAMS.name());
+        }
+    }
+
     /** The type the client asked for; with none, the configured default one (or none if it is not configured). */
     private EventTypesEntity resolveEventTypeForNewEvent(UUID requestedTypeId) {
         if (requestedTypeId != null) {
@@ -182,7 +226,7 @@ public class EventsService implements IEventsService {
     }
 
     private boolean hasChampionshipMatches(UUID eventId) {
-        return matchRepository.findAllActiveByEventId(eventId).stream().anyMatch(match -> match.getStage() != null);
+        return matchRepository.existsActiveChampionshipMatchByEventId(eventId);
     }
 
     // ------------------------------------------------------------------ complexes of the event

@@ -52,6 +52,7 @@ class PlayersServiceInviteTest {
     @Mock private ITeamRepository teamRepository;
     @Mock private ITeamInvitationRepository teamInvitationRepository;
     @Mock private EmailService emailService;
+    @Mock private TeamRosterAccess teamRosterAccess;
     @Mock private IPlayerAccountOrganizationService playerAccountOrganizationService;
     @Spy private PlayerMapper playerMapper = Mappers.getMapper(PlayerMapper.class);
 

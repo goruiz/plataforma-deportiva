@@ -27,6 +27,8 @@ public interface MatchesJpaRepository extends TenantScopedJpaRepository<MatchesE
 
     List<MatchesEntity> findAllByEventIdAndDeletedAtIsNull(UUID eventId);
 
+    boolean existsByEventIdAndStageIsNotNullAndDeletedAtIsNull(UUID eventId);
+
     @Query("SELECT m FROM MatchesEntity m WHERE (m.homeTeamId = :teamId OR m.awayTeamId = :teamId) "
             + "AND m.deletedAt IS NULL ORDER BY m.matchDate")
     List<MatchesEntity> findAllActiveByTeamId(@Param("teamId") UUID teamId);

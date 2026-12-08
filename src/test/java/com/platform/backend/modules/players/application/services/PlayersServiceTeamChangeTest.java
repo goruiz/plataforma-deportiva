@@ -46,6 +46,7 @@ class PlayersServiceTeamChangeTest {
     @Mock private IPlayerRepository playerRepository;
     @Mock private ITeamRepository teamRepository;
     @Mock private IPlayerAccountOrganizationService playerAccountOrganizationService;
+    @Mock private TeamRosterAccess teamRosterAccess;
     @Spy private PlayerMapper playerMapper = Mappers.getMapper(PlayerMapper.class);
 
     @InjectMocks

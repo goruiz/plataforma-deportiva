@@ -18,6 +18,12 @@ public interface ITeamsEventsRepository {
 
     List<TeamsEventsEntity> findAllActiveByEventId(UUID eventId);
 
+    /** Whether the team is enrolled (not taken out) in the event. */
+    boolean existsActiveByTeamIdAndEventId(UUID teamId, UUID eventId);
+
+    /** How many teams are enrolled (not taken out) in the event. */
+    long countActiveByEventId(UUID eventId);
+
     void delete(TeamsEventsEntity teamsEvents);
 
     void hardDelete(TeamsEventsEntity teamsEvents);

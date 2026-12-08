@@ -74,6 +74,7 @@ public class PlayersService implements IPlayersService {
     private final EmailService emailService;
     private final PlayerEligibilityPolicy eligibilityPolicy;
     private final PersonalDataValidator personalDataValidator;
+    private final TeamRosterAccess teamRosterAccess;
 
     @Value("${app.invite.expiration-days:7}")
     private int inviteExpirationDays;
@@ -310,10 +311,22 @@ public class PlayersService implements IPlayersService {
         return team;
     }
 
+    /**
+     * An administrator is told why the category excludes the person; a team manager only that they cannot be invited,
+     * because the gender or the age of someone who is not on their team is not theirs to learn by trying emails.
+     */
+    private void requireCategoryToAdmitInvitation(PlayersEntity player, TeamsEntity team) {
+        if (CurrentCaller.isAdministrator()) {
+            eligibilityPolicy.requireNotExcluded(player, team);
+        } else if (eligibilityPolicy.isExcluded(player, team)) {
+            throw new IllegalStateException(PlayerError.CANNOT_INVITE.name());
+        }
+    }
+
     /** They join only if they accept it in the app; a team they have in the same organization is then replaced. */
     private void inviteRegisteredPlayer(PlayersEntity player, TeamsEntity team) {
         // Not worth inviting someone the team's category will never admit: nothing is saved or emailed.
-        eligibilityPolicy.requireNotExcluded(player, team);
+        requireCategoryToAdmitInvitation(player, team);
         // The invited person finds it by the email of their account, which is the player's one.
         TeamInvitationsEntity invitation = new TeamInvitationsEntity();
         invitation.setEmail(player.getEmail());
@@ -330,6 +343,8 @@ public class PlayersService implements IPlayersService {
     @Override
     @Transactional
     public void inviteRegister(InviteRegisterRequest request) {
+        // Before reading anything about the team: whoever may not invite to it learns nothing about it.
+        teamRosterAccess.requireCallerMayManage(request.getTeamId());
         TeamsEntity team = findTeamOpenToInvitations(request.getTeamId());
 
         String email = EmailNormalizer.normalize(request.getEmail());
@@ -370,11 +385,25 @@ public class PlayersService implements IPlayersService {
     public PlayerResponse removeFromTeam(UUID id, UUID teamId) {
         PlayersEntity player = playerRepository.findActiveById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Player not found with id: " + id));
-        requireAdministratorOrThePlayer(player);
+        boolean isAdministratorOrThePlayer = CurrentCaller.isAdministratorOrAccount(player.getEmail());
+        requireMayLeaveOrBeTakenOut(isAdministratorOrThePlayer);
         TeamMembersEntity membership = findMembershipToChange(player, teamId)
                 .orElseThrow(() -> new IllegalStateException("Player does not belong to any team"));
+        if (!isAdministratorOrThePlayer) {
+            teamRosterAccess.requireCallerMayManage(membership.getTeam().getId());
+        }
         teamMembershipsService.leave(membership);
         return playerResponses.toResponse(player);
+    }
+
+    /**
+     * Leaving a team is the player's own decision or the organizer's, and a team manager may also take a player out of the
+     * team they manage (checked once the team is known). Anyone else is refused before anything is read.
+     */
+    private void requireMayLeaveOrBeTakenOut(boolean isAdministratorOrThePlayer) {
+        if (!isAdministratorOrThePlayer && !teamRosterAccess.callerIsTeamManager()) {
+            throw new AccessDeniedException(AccessError.NOT_YOURSELF.name());
+        }
     }
 
     @Override
@@ -462,13 +491,6 @@ public class PlayersService implements IPlayersService {
                 .orElseThrow(() -> new EntityNotFoundException("Player not found with id: " + id));
         requireNotPlayingForAnotherOrganization(player);
         playerRepository.hardDelete(player);
-    }
-
-    /** Leaving a team is the player's own decision or the organizer's: nobody else takes a person out of a team. */
-    private void requireAdministratorOrThePlayer(PlayersEntity player) {
-        if (!CurrentCaller.isAdministratorOrAccount(player.getEmail())) {
-            throw new AccessDeniedException(AccessError.NOT_YOURSELF.name());
-        }
     }
 
     /**

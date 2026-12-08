@@ -30,6 +30,9 @@ public interface IMatchRepository {
 
     List<MatchesEntity> findAllActiveByEventId(UUID eventId);
 
+    /** Whether the event has an active match that its championship generated (one with a stage), as opposed to one made by hand. */
+    boolean existsActiveChampionshipMatchByEventId(UUID eventId);
+
     /** Active matches a team plays, as home or away, across every event, in date order. */
     List<MatchesEntity> findAllActiveByTeamId(UUID teamId);
 

@@ -29,12 +29,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Creating, changing and deleting the records an organizer manages (accounts, players, courts, complexes, categories
  * and holidays) is for administrators only; a user of the app only reads them. The rule is an annotation that nothing
  * else exercises, so it is pinned here per endpoint: every write of these controllers must carry it, except the few
- * things a player does for themselves, which are listed by name so that opening a new one is a conscious decision.
+ * things a player does for themselves and the one a team manager does for their team, which are listed by name so that
+ * opening a new one is a conscious decision.
  */
 class StaffOnlyEndpointsAccessTest {
 
     /** Endpoints a player of the app calls for themselves: registering with a link, joining with a code, leaving a team. */
     private static final Set<String> SELF_SERVICE_WRITES = Set.of("register", "joinByCode", "removeFromTeam");
+
+    /**
+     * Writes the "dirigente de equipo" of a team may also do for that team. The annotation is absent on purpose: the
+     * service (`TeamRosterAccess`) lets in administrators and the team's own manager, and nobody else.
+     */
+    private static final Set<String> TEAM_MANAGER_WRITES = Set.of("inviteRegister");
 
     /** Reads that list personal data of every person and so belong to the organizer, not to the app. */
     private static final Set<String> STAFF_ONLY_READS = Set.of("getAll", "search", "getUserById");
@@ -60,6 +67,8 @@ class StaffOnlyEndpointsAccessTest {
 
         if (SELF_SERVICE_WRITES.contains(name)) {
             assertThat(rule).as("%s.%s is something a player does for themselves", controller, name).isNull();
+        } else if (TEAM_MANAGER_WRITES.contains(name)) {
+            assertThat(rule).as("%s.%s is checked in the service, by team", controller, name).isNull();
         } else {
             assertThat(rule).as("%s.%s must be restricted", controller, name).isNotNull();
             assertThat(rule.value()).isIn(AccessRules.ADMIN_ONLY, AccessRules.PLATFORM_OWNER_ONLY);
@@ -101,6 +110,6 @@ class StaffOnlyEndpointsAccessTest {
     }
 
     static Stream<String> namedEndpoints() {
-        return Stream.concat(SELF_SERVICE_WRITES.stream(), STAFF_ONLY_READS.stream());
+        return Stream.of(SELF_SERVICE_WRITES, TEAM_MANAGER_WRITES, STAFF_ONLY_READS).flatMap(Set::stream);
     }
 }

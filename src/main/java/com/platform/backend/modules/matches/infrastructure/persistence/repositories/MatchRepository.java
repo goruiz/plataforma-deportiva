@@ -55,6 +55,11 @@ public class MatchRepository implements IMatchRepository {
     }
 
     @Override
+    public boolean existsActiveChampionshipMatchByEventId(UUID eventId) {
+        return matchesJpaRepository.existsByEventIdAndStageIsNotNullAndDeletedAtIsNull(eventId);
+    }
+
+    @Override
     public List<MatchesEntity> findAllActiveByTeamId(UUID teamId) {
         return matchesJpaRepository.findAllActiveByTeamId(teamId);
     }

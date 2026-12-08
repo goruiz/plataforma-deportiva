@@ -37,6 +37,11 @@ public class EventsCategoriesRepository implements IEventsCategoriesRepository {
     }
 
     @Override
+    public List<EventsCategoriesEntity> findAllActiveByEventId(UUID eventId) {
+        return eventsCategoriesJpaRepository.findAllByEvent_IdAndDeletedAtIsNull(eventId);
+    }
+
+    @Override
     public boolean existsActiveByCategoryId(UUID categoryId) {
         return eventsCategoriesJpaRepository.existsByCategoryIdAndDeletedAtIsNull(categoryId);
     }

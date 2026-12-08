@@ -13,5 +13,7 @@ public interface EventsCategoriesJpaRepository extends TenantScopedJpaRepository
 
     Optional<EventsCategoriesEntity> findByIdAndDeletedAtIsNull(UUID id);
 
+    List<EventsCategoriesEntity> findAllByEvent_IdAndDeletedAtIsNull(UUID eventId);
+
     boolean existsByCategoryIdAndDeletedAtIsNull(UUID categoryId);
 }

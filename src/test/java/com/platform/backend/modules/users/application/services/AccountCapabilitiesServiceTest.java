@@ -24,11 +24,13 @@ class AccountCapabilitiesServiceTest {
     private AccountCapabilitiesService service;
 
     @Test
-    void aTeamManagerMayOpenMatchDisputes() {
+    void aTeamManagerMayOpenMatchDisputesAndManageTheRosterOfTheirTeam() {
         when(teamManagerRole.isTeamManager(USER_ID)).thenReturn(true);
 
-        assertThat(service.of(USER_ID)).containsExactly(AccountCapability.OPEN_MATCH_DISPUTES);
+        assertThat(service.of(USER_ID))
+                .containsExactlyInAnyOrder(AccountCapability.OPEN_MATCH_DISPUTES, AccountCapability.MANAGE_TEAM_ROSTER);
         assertThat(service.has(USER_ID, AccountCapability.OPEN_MATCH_DISPUTES)).isTrue();
+        assertThat(service.has(USER_ID, AccountCapability.MANAGE_TEAM_ROSTER)).isTrue();
     }
 
     @Test
@@ -37,5 +39,6 @@ class AccountCapabilitiesServiceTest {
 
         assertThat(service.of(USER_ID)).isEmpty();
         assertThat(service.has(USER_ID, AccountCapability.OPEN_MATCH_DISPUTES)).isFalse();
+        assertThat(service.has(USER_ID, AccountCapability.MANAGE_TEAM_ROSTER)).isFalse();
     }
 }

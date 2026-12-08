@@ -303,8 +303,12 @@ public final class ChampionshipProgress {
 
     // ------------------------------------------------------------------ next step
 
-    /** How many teams the format needs to start. */
+    /** How many teams are needed to start: what the format needs or, if it asks for more, the event's own minimum. */
     public static int requiredTeams(ChampionshipRules rules) {
+        return Math.max(requiredTeamsOfStructure(rules), rules.minTeams());
+    }
+
+    private static int requiredTeamsOfStructure(ChampionshipRules rules) {
         return switch (rules.structure()) {
             case ROUND_ROBIN, KNOCKOUT, DOUBLE_ELIMINATION -> 2;
             case SWISS -> Math.max(2, rules.swissRounds() + 1);

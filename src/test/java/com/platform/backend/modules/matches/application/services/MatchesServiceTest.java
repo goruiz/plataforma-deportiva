@@ -4,9 +4,11 @@ import com.platform.backend.modules.courts.domain.entities.CourtsEntity;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
+import com.platform.backend.modules.matches.application.iservices.IEventCompletionService;
 import com.platform.backend.modules.matches.application.iservices.IMatchTimingService;
 import com.platform.backend.modules.matches.application.mappers.MatchMapper;
 import com.platform.backend.modules.matches.domain.entities.MatchesEntity;
+import com.platform.backend.modules.matches.domain.enums.MatchStage;
 import com.platform.backend.modules.matches.domain.exception.MatchError;
 import com.platform.backend.modules.matches.domain.irepositories.IMatchDisputeRepository;
 import com.platform.backend.modules.matches.domain.irepositories.IMatchRepository;
@@ -19,6 +21,7 @@ import com.platform.backend.modules.players.domain.entities.TeamMembersEntity;
 import com.platform.backend.modules.players.domain.irepositories.ITeamMemberRepository;
 import com.platform.backend.modules.teams.domain.entities.TeamsEntity;
 import com.platform.backend.modules.teams.domain.irepositories.ITeamRepository;
+import com.platform.backend.modules.teams.domain.irepositories.ITeamsEventsRepository;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.tenancy.TenantTestSupport;
 import jakarta.persistence.EntityNotFoundException;
@@ -62,11 +65,13 @@ class MatchesServiceTest {
     @Mock private IMatchTimingService matchTimingService;
     @Mock private IEventRepository eventRepository;
     @Mock private ITeamRepository teamRepository;
+    @Mock private ITeamsEventsRepository teamsEventsRepository;
     @Mock private ICourtRepository courtRepository;
     @Mock private IPlayerRepository playerRepository;
     @Mock private ITeamMemberRepository teamMemberRepository;
     @Mock private IMatchDisputeRepository disputeRepository;
     @Mock private MatchResultPolicy resultPolicy;
+    @Mock private IEventCompletionService eventCompletionService;
     @Spy private MatchMapper matchMapper = Mappers.getMapper(MatchMapper.class);
 
     @InjectMocks
@@ -87,6 +92,8 @@ class MatchesServiceTest {
             return !match.getMatchDate().plusMinutes(SLOT_MINUTES).isAfter(now);
         });
         lenient().when(matchRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        // By default every team is enrolled in its event: the tests about enrollment say otherwise.
+        lenient().when(teamsEventsRepository.existsActiveByTeamIdAndEventId(any(), any())).thenReturn(true);
     }
 
     private static MatchesEntity match(LocalDateTime kickOff, String status) {
@@ -827,5 +834,119 @@ class MatchesServiceTest {
         when(disputeRepository.countOpenByMatch()).thenReturn(Map.of(disputed.getId(), 2));
 
         assertThat(matchesService.getAll()).extracting(MatchResponse::getOpenDisputeCount).containsExactly(2, 0);
+    }
+
+    // ─── the two teams of a match: different, and both enrolled in its event ────
+
+    @Test
+    void create_whenTheHomeAndAwayTeamsAreTheSame_thenRejectedOnTheAwayTeamFieldWithoutSaving() {
+        TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
+        givenTheOrganizationOwnsTheEventTheTeamsAndTheCourt();
+
+        assertThatThrownBy(() -> matchesService.create(
+                newMatchOf(OWN_EVENT_ID, OWN_HOME_TEAM_ID, OWN_HOME_TEAM_ID, null)))
+                .isInstanceOfSatisfying(FieldValidationException.class, exception ->
+                        assertThat(exception.getFieldErrors()).containsOnly(entry("awayTeamId", MatchError.SAME_TEAM.name())));
+
+        verify(matchRepository, never()).save(any());
+    }
+
+    @Test
+    void create_whenTheHomeTeamIsNotEnrolledInTheEvent_thenRejectedOnTheHomeTeamField() {
+        TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
+        givenTheOrganizationOwnsTheEventTheTeamsAndTheCourt();
+        when(teamsEventsRepository.existsActiveByTeamIdAndEventId(OWN_HOME_TEAM_ID, OWN_EVENT_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> matchesService.create(
+                newMatchOf(OWN_EVENT_ID, OWN_HOME_TEAM_ID, OWN_AWAY_TEAM_ID, null)))
+                .isInstanceOfSatisfying(FieldValidationException.class, exception ->
+                        assertThat(exception.getFieldErrors()).containsOnly(entry("homeTeamId", MatchError.TEAM_NOT_IN_EVENT.name())));
+
+        verify(matchRepository, never()).save(any());
+    }
+
+    @Test
+    void create_whenTheAwayTeamIsNotEnrolledInTheEvent_thenRejectedOnTheAwayTeamField() {
+        TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
+        givenTheOrganizationOwnsTheEventTheTeamsAndTheCourt();
+        when(teamsEventsRepository.existsActiveByTeamIdAndEventId(OWN_AWAY_TEAM_ID, OWN_EVENT_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> matchesService.create(
+                newMatchOf(OWN_EVENT_ID, OWN_HOME_TEAM_ID, OWN_AWAY_TEAM_ID, null)))
+                .isInstanceOfSatisfying(FieldValidationException.class, exception ->
+                        assertThat(exception.getFieldErrors()).containsOnly(entry("awayTeamId", MatchError.TEAM_NOT_IN_EVENT.name())));
+    }
+
+    @Test
+    void update_whenTheRequestSetsTheSameTeamOnBothSides_thenRejectedOnTheAwayTeamField() {
+        MatchesEntity upcoming = storedMatch(LocalDateTime.now().plusHours(2), "SCHEDULED");
+        UpdateMatchRequest request = new UpdateMatchRequest();
+        request.setAwayTeamId(upcoming.getHomeTeamId());
+
+        assertThatThrownBy(() -> matchesService.update(upcoming.getId(), request))
+                .isInstanceOfSatisfying(FieldValidationException.class, exception ->
+                        assertThat(exception.getFieldErrors()).containsOnly(entry("awayTeamId", MatchError.SAME_TEAM.name())));
+
+        verify(matchRepository, never()).save(any());
+    }
+
+    @Test
+    void update_whenTheRequestChangesATeamToOneNotEnrolledInTheEvent_thenRejectedOnThatTeamField() {
+        MatchesEntity upcoming = storedMatch(LocalDateTime.now().plusHours(2), "SCHEDULED");
+        UpdateMatchRequest request = new UpdateMatchRequest();
+        request.setHomeTeamId(UUID.randomUUID());
+        when(teamsEventsRepository.existsActiveByTeamIdAndEventId(request.getHomeTeamId(), upcoming.getEventId()))
+                .thenReturn(false);
+
+        assertThatThrownBy(() -> matchesService.update(upcoming.getId(), request))
+                .isInstanceOfSatisfying(FieldValidationException.class, exception ->
+                        assertThat(exception.getFieldErrors()).containsOnly(entry("homeTeamId", MatchError.TEAM_NOT_IN_EVENT.name())));
+    }
+
+    @Test
+    void update_whenTheTeamsDoNotChange_thenEnrollmentIsNotCheckedAgain() {
+        // a team taken out of the event after the match was set must not block editing the match's date
+        MatchesEntity upcoming = storedMatch(LocalDateTime.now().plusHours(2), "SCHEDULED");
+        UpdateMatchRequest request = new UpdateMatchRequest();
+        request.setHomeTeamId(upcoming.getHomeTeamId());
+        request.setMatchDate(LocalDateTime.now().plusDays(1));
+
+        matchesService.update(upcoming.getId(), request);
+
+        verifyNoInteractions(teamsEventsRepository);
+        verify(matchRepository).save(upcoming);
+    }
+
+    // ─── a result in a championship match can end the event ─────────────────────
+
+    @Test
+    void update_whenAResultIsRecordedInAChampionshipMatch_thenTheEventIsCheckedForCompletion() {
+        MatchesEntity played = storedMatch(hoursAgo(3), "SCHEDULED");
+        played.setStage(MatchStage.KNOCKOUT);
+
+        matchesService.update(played.getId(), scores(2, 1));
+
+        verify(eventCompletionService).finishEventIfChampionshipIsOver(played.getEventId());
+    }
+
+    @Test
+    void update_whenAResultIsRecordedInAMatchWithoutStage_thenTheEventIsNotChecked() {
+        MatchesEntity played = storedMatch(hoursAgo(3), "SCHEDULED");
+
+        matchesService.update(played.getId(), scores(2, 1));
+
+        verifyNoInteractions(eventCompletionService);
+    }
+
+    @Test
+    void update_whenNoResultIsRecordedInAChampionshipMatch_thenTheEventIsNotChecked() {
+        MatchesEntity upcoming = storedMatch(LocalDateTime.now().plusHours(2), "SCHEDULED");
+        upcoming.setStage(MatchStage.KNOCKOUT);
+        UpdateMatchRequest request = new UpdateMatchRequest();
+        request.setLocation("Estadio Sur");
+
+        matchesService.update(upcoming.getId(), request);
+
+        verifyNoInteractions(eventCompletionService);
     }
 }

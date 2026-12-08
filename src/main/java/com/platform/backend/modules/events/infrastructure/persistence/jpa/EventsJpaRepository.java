@@ -19,6 +19,10 @@ public interface EventsJpaRepository
     @Query("SELECT e FROM EventsEntity e WHERE e.id IN :ids AND e.deletedAt IS NULL")
     List<EventsEntity> findAllActiveByIds(@Param("ids") Collection<UUID> ids);
 
+    /** A null state is not in any list for SQL, so it is asked for on its own. */
+    @Query("SELECT e FROM EventsEntity e WHERE e.deletedAt IS NULL AND (e.status IS NULL OR e.status NOT IN :closedStatuses)")
+    List<EventsEntity> findAllActiveWhereStatusNotIn(@Param("closedStatuses") Collection<String> closedStatuses);
+
     Optional<EventsEntity> findByIdAndDeletedAtIsNull(UUID id);
 
     boolean existsByNameAndDeletedAtIsNull(String name);

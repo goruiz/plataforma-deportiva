@@ -20,6 +20,12 @@ public enum MatchError {
     /** The court of the match does not exist, or belongs to another organization. */
     COURT_NOT_FOUND,
 
+    /** The home and the away team are the same team: a team cannot play itself. */
+    SAME_TEAM,
+
+    /** A team of the match is not enrolled in the match's event (it was never enrolled, or it was taken out). */
+    TEAM_NOT_IN_EVENT,
+
     /** The match a match event is attached to does not exist, or belongs to another organization. */
     MATCH_NOT_FOUND,
 

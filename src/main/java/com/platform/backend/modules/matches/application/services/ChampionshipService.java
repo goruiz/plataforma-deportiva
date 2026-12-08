@@ -12,6 +12,7 @@ import com.platform.backend.modules.matches.application.engine.MatchRef;
 import com.platform.backend.modules.matches.application.engine.TeamRef;
 import com.platform.backend.modules.matches.application.engine.TieResolver;
 import com.platform.backend.modules.matches.application.iservices.IChampionshipService;
+import com.platform.backend.modules.matches.application.iservices.IEventCompletionService;
 import com.platform.backend.modules.matches.application.iservices.IEventScheduleConfigService;
 import com.platform.backend.modules.matches.application.mappers.ChampionshipResponseMapper;
 import com.platform.backend.modules.matches.domain.entities.MatchesEntity;
@@ -58,6 +59,7 @@ public class ChampionshipService implements IChampionshipService {
     private final IMatchRepository matchRepository;
     private final IEventScheduleConfigRepository scheduleConfigRepository;
     private final IEventScheduleConfigService scheduleService;
+    private final IEventCompletionService eventCompletionService;
     private final ChampionshipResponseMapper responseMapper;
 
     @Override
@@ -120,6 +122,7 @@ public class ChampionshipService implements IChampionshipService {
         validateTieNeedsTiebreak(match, teamId, progress);
         match.setAdvancingTeamId(teamId);
         matchRepository.save(match);
+        eventCompletionService.finishEventIfChampionshipIsOver(eventId);
         return buildResponse(event);
     }
 
@@ -214,7 +217,7 @@ public class ChampionshipService implements IChampionshipService {
         if (format == null || format.getStructure() == null) {
             return Optional.empty();
         }
-        return Optional.of(ChampionshipRules.of(format));
+        return Optional.of(ChampionshipRules.of(format).withMinTeams(event.getMinTeams()));
     }
 
     private ChampionshipRules requireRules(EventsEntity event) {
@@ -226,17 +229,21 @@ public class ChampionshipService implements IChampionshipService {
     }
 
     private List<TeamRef> teamRefsOf(List<TeamsEventsEntity> registrations) {
-        return registrations.stream()
-                .map(registration -> new TeamRef(registration.getTeam().getId(), registration.getTeam().getName(),
-                        registration.getGroupNumber(), registration.getSeed()))
-                .toList();
+        return registrations.stream().map(ChampionshipService::toTeamRef).toList();
     }
 
     private List<MatchRef> matchRefsOf(UUID eventId) {
         return matchRepository.findAllActiveByEventId(eventId).stream().map(ChampionshipService::toMatchRef).toList();
     }
 
-    private static MatchRef toMatchRef(MatchesEntity match) {
+    /** Package-private: {@link EventCompletionService} reads a championship the same way. */
+    static TeamRef toTeamRef(TeamsEventsEntity registration) {
+        return new TeamRef(registration.getTeam().getId(), registration.getTeam().getName(),
+                registration.getGroupNumber(), registration.getSeed());
+    }
+
+    /** Package-private: {@link EventCompletionService} reads a championship the same way. */
+    static MatchRef toMatchRef(MatchesEntity match) {
         MatchStage stage = match.getStage() == null ? MatchStage.LEAGUE : match.getStage();
         return new MatchRef(match.getId(), match.getHomeTeamId(), match.getAwayTeamId(), match.getHomeScore(), match.getAwayScore(),
                 stage, match.getRoundNumber(), match.getGroupNumber(), match.getTieNumber(), match.getLegNumber(),

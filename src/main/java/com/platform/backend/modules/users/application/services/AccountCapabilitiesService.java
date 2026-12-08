@@ -26,6 +26,7 @@ public class AccountCapabilitiesService implements IAccountCapabilitiesService {
         Set<AccountCapability> capabilities = EnumSet.noneOf(AccountCapability.class);
         if (teamManagerRole.isTeamManager(userId)) {
             capabilities.add(AccountCapability.OPEN_MATCH_DISPUTES);
+            capabilities.add(AccountCapability.MANAGE_TEAM_ROSTER);
         }
         return capabilities;
     }

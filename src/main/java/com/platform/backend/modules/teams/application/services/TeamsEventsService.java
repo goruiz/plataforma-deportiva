@@ -1,21 +1,28 @@
 package com.platform.backend.modules.teams.application.services;
 
+import com.platform.backend.modules.events.domain.entities.EventsCategoriesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
+import com.platform.backend.modules.events.domain.enums.EventStatus;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
+import com.platform.backend.modules.events.domain.irepositories.IEventsCategoriesRepository;
+import com.platform.backend.modules.matches.domain.irepositories.IMatchRepository;
 import com.platform.backend.modules.teams.application.iservices.ITeamsEventsService;
 import com.platform.backend.modules.teams.application.mappers.TeamsEventsMapper;
 import com.platform.backend.modules.teams.domain.entities.TeamsEntity;
 import com.platform.backend.modules.teams.domain.entities.TeamsEventsEntity;
+import com.platform.backend.modules.teams.domain.exception.TeamEventError;
 import com.platform.backend.modules.teams.domain.irepositories.ITeamRepository;
 import com.platform.backend.modules.teams.domain.irepositories.ITeamsEventsRepository;
 import com.platform.backend.modules.teams.presentation.requests.CreateTeamsEventsRequest.CreateTeamsEventsRequest;
 import com.platform.backend.modules.teams.presentation.responses.TeamsEventsResponse.TeamsEventsResponse;
+import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.security.CreatorAccess;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -25,9 +32,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TeamsEventsService implements ITeamsEventsService {
 
+    private static final String TEAM_FIELD = "teamId";
+    private static final String EVENT_FIELD = "eventId";
+
     private final ITeamsEventsRepository teamsEventsRepository;
     private final ITeamRepository teamRepository;
     private final IEventRepository eventRepository;
+    private final IEventsCategoriesRepository eventsCategoriesRepository;
+    private final IMatchRepository matchRepository;
     private final TeamsEventsMapper teamsEventsMapper;
 
     @Override
@@ -53,6 +65,11 @@ public class TeamsEventsService implements ITeamsEventsService {
         return teamsEventsMapper.toResponse(teamsEvents);
     }
 
+    /**
+     * Enrolls a team in an event. Besides who may do it and that the team is active, the event has to take it: it is not
+     * over, the championship has not generated its matches yet, it has room and, if it is open only to some categories,
+     * the team's is one of them. A team is enrolled once (a unique index guarantees it for two simultaneous requests).
+     */
     @Override
     public TeamsEventsResponse create(CreateTeamsEventsRequest request) {
         TeamsEntity team = teamRepository.findActiveById(request.getTeamId())
@@ -61,6 +78,10 @@ public class TeamsEventsService implements ITeamsEventsService {
                 .orElseThrow(() -> new EntityNotFoundException("Event not found with id: " + request.getEventId()));
         CreatorAccess.requireAdminOrCreator(event.getCreatedBy());
         team.requireActive();
+        requireTeamNotEnrolled(team, event);
+        requireEventIsOpen(event);
+        requireEventHasRoom(event);
+        requireTeamCategoryAllowed(team, event);
 
         TeamsEventsEntity teamsEvents = new TeamsEventsEntity();
         teamsEvents.setTeam(team);
@@ -89,5 +110,44 @@ public class TeamsEventsService implements ITeamsEventsService {
     /** Whoever manages an event decides which teams are in it. */
     private void requireAdminOrEventCreator(TeamsEventsEntity teamsEvents) {
         CreatorAccess.requireAdminOrCreator(teamsEvents.getEvent().getCreatedBy());
+    }
+
+    private void requireTeamNotEnrolled(TeamsEntity team, EventsEntity event) {
+        if (teamsEventsRepository.existsActiveByTeamIdAndEventId(team.getId(), event.getId())) {
+            throw new FieldValidationException(TEAM_FIELD, TeamEventError.TEAM_ALREADY_REGISTERED.name());
+        }
+    }
+
+    /**
+     * Over, for an event, is what its status says or what its dates say if the periodic job has not moved it yet; and a
+     * championship that already generated matches is fixed (an added team would be missing from them). An event that
+     * schedules its matches with the automatic calendar, not the championship, can regenerate it, so it stays open.
+     */
+    private void requireEventIsOpen(EventsEntity event) {
+        EventStatus status = EventStatus.advance(event.getStatus(), event.getStartDate(), event.getEndDate(), LocalDate.now());
+        if (status.isClosed()) {
+            throw new FieldValidationException(EVENT_FIELD, TeamEventError.EVENT_NOT_OPEN.name());
+        }
+        if (matchRepository.existsActiveChampionshipMatchByEventId(event.getId())) {
+            throw new FieldValidationException(EVENT_FIELD, TeamEventError.CHAMPIONSHIP_ALREADY_GENERATED.name());
+        }
+    }
+
+    private void requireEventHasRoom(EventsEntity event) {
+        Integer maxTeams = event.getMaxTeams();
+        if (maxTeams != null && teamsEventsRepository.countActiveByEventId(event.getId()) >= maxTeams) {
+            throw new FieldValidationException(EVENT_FIELD, TeamEventError.EVENT_FULL.name());
+        }
+    }
+
+    /** An event with no categories chosen is open to every team. */
+    private void requireTeamCategoryAllowed(TeamsEntity team, EventsEntity event) {
+        List<EventsCategoriesEntity> allowedCategories = eventsCategoriesRepository.findAllActiveByEventId(event.getId());
+        boolean isRestricted = !allowedCategories.isEmpty();
+        boolean isAllowed = allowedCategories.stream()
+                .anyMatch(allowed -> allowed.getCategory().getId().equals(team.getCategoryId()));
+        if (isRestricted && !isAllowed) {
+            throw new FieldValidationException(TEAM_FIELD, TeamEventError.TEAM_CATEGORY_NOT_ALLOWED.name());
+        }
     }
 }

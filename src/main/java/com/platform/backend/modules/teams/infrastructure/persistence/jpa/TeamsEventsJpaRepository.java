@@ -14,4 +14,8 @@ public interface TeamsEventsJpaRepository extends TenantScopedJpaRepository<Team
     Optional<TeamsEventsEntity> findByIdAndDeletedAtIsNull(UUID id);
 
     List<TeamsEventsEntity> findAllByEvent_IdAndDeletedAtIsNull(UUID eventId);
+
+    boolean existsByTeam_IdAndEvent_IdAndDeletedAtIsNull(UUID teamId, UUID eventId);
+
+    long countByEvent_IdAndDeletedAtIsNull(UUID eventId);
 }

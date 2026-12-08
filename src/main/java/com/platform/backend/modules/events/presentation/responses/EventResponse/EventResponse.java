@@ -22,6 +22,10 @@ public class EventResponse {
     private LocalDate endDate;
     private Integer minPlayersPerTeam;
     private Integer maxPlayersPerTeam;
+    /** The fewest teams the event needs to start its calendar; null asks for nothing beyond what the format needs. */
+    private Integer minTeams;
+    /** The most teams the event takes; null has no limit. */
+    private Integer maxTeams;
     private EventTypeResponse eventType;
     private EventFormatResponse eventFormat;
     /** The customer organization the event belongs to; null for the platform owner's own events. */

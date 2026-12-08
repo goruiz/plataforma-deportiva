@@ -30,4 +30,10 @@ public interface IEventsService {
     void delete(UUID id);
 
     void hardDelete(UUID id);
+
+    /**
+     * Moves every event that is not finished or cancelled to the state its dates say it has reached today (upcoming →
+     * active → finished). Nobody has to do it by hand, and it never takes an event back. Returns how many it moved.
+     */
+    int advanceStatuses();
 }

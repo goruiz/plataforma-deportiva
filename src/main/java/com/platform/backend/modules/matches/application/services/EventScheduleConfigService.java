@@ -48,6 +48,7 @@ import java.util.stream.Collectors;
 public class EventScheduleConfigService implements IEventScheduleConfigService {
 
     private static final int MAX_SEARCH_YEARS = 5;
+    private static final int MIN_TEAMS_FOR_A_MATCH = 2;
 
     /** The order courts are tried in when they are tied: by name, and by id so the order never changes between runs. */
     private static final Comparator<CourtsEntity> COURT_ORDER =
@@ -124,7 +125,7 @@ public class EventScheduleConfigService implements IEventScheduleConfigService {
         EventScheduleConfigEntity config = configRepository.findActiveByEventId(eventId)
                 .orElseThrow(() -> new EntityNotFoundException("Schedule config not found. Save a config first."));
 
-        List<UUID> teamIds = findRegisteredTeamIds(eventId);
+        List<UUID> teamIds = findRegisteredTeamIds(event);
 
         // A match whose time is over counts as played even if the periodic job has not marked it yet: it must be
         // kept, not replaced by a new one.
@@ -147,16 +148,18 @@ public class EventScheduleConfigService implements IEventScheduleConfigService {
 
     // ------------------------------------------------------------------ generation
 
-    private List<UUID> findRegisteredTeamIds(UUID eventId) {
-        List<UUID> teamIds = teamsEventsRepository.findAllActiveByEventId(eventId)
+    /** A match needs two teams; the event may ask for more before it can start (its own minimum of teams). */
+    private List<UUID> findRegisteredTeamIds(EventsEntity event) {
+        List<UUID> teamIds = teamsEventsRepository.findAllActiveByEventId(event.getId())
                 .stream()
                 .map(te -> te.getTeam().getId())
                 .toList();
 
-        if (teamIds.size() < 2) {
+        int requiredTeams = Math.max(MIN_TEAMS_FOR_A_MATCH, event.getMinTeams() == null ? 0 : event.getMinTeams());
+        if (teamIds.size() < requiredTeams) {
             throw new IllegalStateException(
                 "Cannot generate matches: the event has " + teamIds.size() +
-                " team(s). At least 2 teams are required.");
+                " team(s). At least " + requiredTeams + " teams are required.");
         }
         return teamIds;
     }

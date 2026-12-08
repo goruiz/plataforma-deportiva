@@ -2,6 +2,7 @@ package com.platform.backend.modules.matches.application.services;
 
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
+import com.platform.backend.modules.matches.application.iservices.IEventCompletionService;
 import com.platform.backend.modules.matches.application.iservices.IMatchTimingService;
 import com.platform.backend.modules.matches.application.iservices.IMatchesService;
 import com.platform.backend.modules.matches.application.mappers.MatchMapper;
@@ -19,6 +20,7 @@ import com.platform.backend.modules.players.domain.entities.PlayersEntity;
 import com.platform.backend.modules.players.domain.irepositories.IPlayerRepository;
 import com.platform.backend.modules.players.domain.irepositories.ITeamMemberRepository;
 import com.platform.backend.modules.teams.domain.irepositories.ITeamRepository;
+import com.platform.backend.modules.teams.domain.irepositories.ITeamsEventsRepository;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.security.CreatorAccess;
 import com.platform.backend.shared.infraestructure.security.CurrentCaller;
@@ -57,11 +59,13 @@ public class MatchesService implements IMatchesService {
     private final IMatchTimingService matchTimingService;
     private final IEventRepository eventRepository;
     private final ITeamRepository teamRepository;
+    private final ITeamsEventsRepository teamsEventsRepository;
     private final ICourtRepository courtRepository;
     private final IPlayerRepository playerRepository;
     private final ITeamMemberRepository teamMemberRepository;
     private final IMatchDisputeRepository disputeRepository;
     private final MatchResultPolicy resultPolicy;
+    private final IEventCompletionService eventCompletionService;
     private final MatchMapper matchMapper;
 
     @Override
@@ -123,6 +127,7 @@ public class MatchesService implements IMatchesService {
         validateReferencesAreVisible(request.getEventId(), request.getHomeTeamId(), request.getAwayTeamId(),
                 request.getCourtId(), true);
         MatchesEntity match = matchMapper.toEntity(request);
+        validateTeamsOfMatch(MatchSides.NONE, match);
         return toResponse(matchRepository.save(match));
     }
 
@@ -143,14 +148,20 @@ public class MatchesService implements IMatchesService {
                 request.getCourtId(), false);
         validateDataIsStillEditable(match, request);
         MatchResultPolicy.Result resultBefore = MatchResultPolicy.Result.of(match);
+        MatchSides sidesBefore = MatchSides.of(match);
         matchMapper.updateEntity(match, request);
+        validateTeamsOfMatch(sidesBefore, match);
 
         if (isRecordingResult(request)) {
             validateMatchHasEnded(match, request);
             finishIfStillOpen(match, request);
             resultPolicy.enforce(match, resultBefore, LocalDateTime.now());
         }
-        return toResponse(matchRepository.save(match));
+        MatchesEntity saved = matchRepository.save(match);
+        if (isRecordingResult(request)) {
+            finishEventIfItsChampionshipIsOver(saved);
+        }
+        return toResponse(saved);
     }
 
     @Override
@@ -348,6 +359,48 @@ public class MatchesService implements IMatchesService {
     /** A null means "leave as is" in an update, so only a value that differs is a change. */
     private boolean isChange(Object requested, Object stored) {
         return requested != null && !Objects.equals(requested, stored);
+    }
+
+    /** Where a match stood before an update: its event and its two teams, to tell what the update changes. */
+    private record MatchSides(UUID eventId, UUID homeTeamId, UUID awayTeamId) {
+
+        static final MatchSides NONE = new MatchSides(null, null, null);
+
+        static MatchSides of(MatchesEntity match) {
+            return new MatchSides(match.getEventId(), match.getHomeTeamId(), match.getAwayTeamId());
+        }
+    }
+
+    /**
+     * A team cannot play itself, and a team that plays an event has to be enrolled in it: the form only offers enrolled
+     * teams but the API takes any id. Only what the request changes is checked, so a match whose team was later taken
+     * out of the event can still have its date or court edited.
+     */
+    private void validateTeamsOfMatch(MatchSides before, MatchesEntity match) {
+        UUID homeTeamId = match.getHomeTeamId();
+        UUID awayTeamId = match.getAwayTeamId();
+        if (homeTeamId != null && homeTeamId.equals(awayTeamId)) {
+            throw new FieldValidationException(AWAY_TEAM_FIELD, MatchError.SAME_TEAM.name());
+        }
+        boolean eventChanged = !Objects.equals(before.eventId(), match.getEventId());
+        requireTeamEnrolledIfChanged(match.getEventId(), homeTeamId, eventChanged || !Objects.equals(before.homeTeamId(), homeTeamId),
+                HOME_TEAM_FIELD);
+        requireTeamEnrolledIfChanged(match.getEventId(), awayTeamId, eventChanged || !Objects.equals(before.awayTeamId(), awayTeamId),
+                AWAY_TEAM_FIELD);
+    }
+
+    private void requireTeamEnrolledIfChanged(UUID eventId, UUID teamId, boolean isChanged, String field) {
+        boolean mustBeEnrolled = isChanged && eventId != null && teamId != null;
+        if (mustBeEnrolled && !teamsEventsRepository.existsActiveByTeamIdAndEventId(teamId, eventId)) {
+            throw new FieldValidationException(field, MatchError.TEAM_NOT_IN_EVENT.name());
+        }
+    }
+
+    /** A result in a championship match can be the last one: then the event is over and nobody has to mark it. */
+    private void finishEventIfItsChampionshipIsOver(MatchesEntity match) {
+        if (match.getStage() != null && match.getEventId() != null) {
+            eventCompletionService.finishEventIfChampionshipIsOver(match.getEventId());
+        }
     }
 
     private boolean isRecordingResult(UpdateMatchRequest request) {
