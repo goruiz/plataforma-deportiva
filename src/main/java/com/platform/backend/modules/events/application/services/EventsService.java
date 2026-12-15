@@ -6,7 +6,10 @@ import com.platform.backend.modules.events.domain.entities.EventFormatsEntity;
 import com.platform.backend.modules.events.domain.entities.EventTypesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.entities.EventsSportComplexesEntity;
+import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.events.domain.enums.EventStatus;
+import com.platform.backend.shared.domain.tenancy.TenantScope;
+import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
 import com.platform.backend.modules.events.domain.filters.EventListFilter;
 import com.platform.backend.modules.events.domain.exception.EventError;
 import com.platform.backend.modules.events.domain.irepositories.IEventFormatRepository;
@@ -54,6 +57,7 @@ public class EventsService implements IEventsService {
     private final IMatchRepository matchRepository;
     private final IEventsSportComplexesRepository eventsSportComplexesRepository;
     private final ISportComplexRepository sportComplexRepository;
+    private final IPlanLimitsService planLimitsService;
     private final EventMapper eventMapper;
 
     /**
@@ -100,6 +104,7 @@ public class EventsService implements IEventsService {
         requireActiveSportComplexes(sportComplexIds);
         EventsEntity event = eventMapper.toEntity(request);
         event.setStatus(statusOfNewEvent(request.getStatus(), event));
+        requireRoomInPlan(event);
         event.setEventType(resolveEventTypeForNewEvent(request.getIdEventType()));
         if (request.getIdEventFormat() != null) {
             event.setEventFormat(findActiveEventFormat(request.getIdEventFormat()));
@@ -191,6 +196,20 @@ public class EventsService implements IEventsService {
     }
 
     /** What the client chose, or else what the dates say, so an event never starts without a state. */
+    /**
+     * The Free plan allows a few events that are not over at the same time; only one that would be upcoming or ongoing counts.
+     * Whoever has no organization (the platform owner) is never limited.
+     */
+    private void requireRoomInPlan(EventsEntity event) {
+        EventStatus status = EventStatus.parse(event.getStatus()).orElse(EventStatus.UPCOMING);
+        TenantScope scope = CurrentTenant.scope();
+        if (status.isClosed() || !scope.restricted()) {
+            return;
+        }
+        planLimitsService.requireCanCreateEvent(scope.organizationId(),
+                () -> eventRepository.countOngoingByOrganizationId(scope.organizationId()));
+    }
+
     private String statusOfNewEvent(String requestedStatus, EventsEntity event) {
         if (requestedStatus != null) {
             return requestedStatus;

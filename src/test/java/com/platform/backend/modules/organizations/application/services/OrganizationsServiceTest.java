@@ -42,6 +42,7 @@ class OrganizationsServiceTest {
     @Mock private IUserRepository userRepository;
     @Mock private IEventRepository eventRepository;
     @Mock private ITeamRepository teamRepository;
+    @Mock private com.platform.backend.modules.billing.application.iservices.ISubscriptionService subscriptionService;
     @Spy private OrganizationMapper organizationMapper = Mappers.getMapper(OrganizationMapper.class);
 
     @InjectMocks

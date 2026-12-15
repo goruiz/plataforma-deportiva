@@ -34,4 +34,6 @@ public interface EventsJpaRepository
     boolean existsByEventFormatIdAndDeletedAtIsNull(UUID eventFormatId);
 
     boolean existsByOrganizationIdAndDeletedAtIsNull(UUID organizationId);
+
+    long countByOrganizationIdAndStatusInAndDeletedAtIsNull(UUID organizationId, java.util.Collection<String> statuses);
 }

@@ -93,6 +93,12 @@ public class EventRepository implements IEventRepository {
     }
 
     @Override
+    public long countOngoingByOrganizationId(UUID organizationId) {
+        return eventsJpaRepository.countByOrganizationIdAndStatusInAndDeletedAtIsNull(organizationId,
+                List.of(EventStatus.UPCOMING.name(), EventStatus.ACTIVE.name()));
+    }
+
+    @Override
     public void delete(EventsEntity event) {
         eventsJpaRepository.save(event);
     }

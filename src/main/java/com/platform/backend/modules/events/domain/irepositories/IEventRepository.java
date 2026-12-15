@@ -39,6 +39,9 @@ public interface IEventRepository {
 
     boolean existsActiveByOrganizationId(UUID organizationId);
 
+    /** Events of the organization that are still to come or under way (what the Free plan limits), not cancelled or finished. */
+    long countOngoingByOrganizationId(UUID organizationId);
+
     void delete(EventsEntity event);
 
     void hardDelete(EventsEntity event);

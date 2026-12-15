@@ -1,5 +1,6 @@
 package com.platform.backend.modules.teams.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.events.domain.entities.EventsCategoriesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.enums.EventStatus;
@@ -40,6 +41,7 @@ public class TeamsEventsService implements ITeamsEventsService {
     private final IEventRepository eventRepository;
     private final IEventsCategoriesRepository eventsCategoriesRepository;
     private final IMatchRepository matchRepository;
+    private final IPlanLimitsService planLimitsService;
     private final TeamsEventsMapper teamsEventsMapper;
 
     @Override
@@ -81,6 +83,7 @@ public class TeamsEventsService implements ITeamsEventsService {
         requireTeamNotEnrolled(team, event);
         requireEventIsOpen(event);
         requireEventHasRoom(event);
+        requireRoomInPlan(event);
         requireTeamCategoryAllowed(team, event);
 
         TeamsEventsEntity teamsEvents = new TeamsEventsEntity();
@@ -138,6 +141,12 @@ public class TeamsEventsService implements ITeamsEventsService {
         if (maxTeams != null && teamsEventsRepository.countActiveByEventId(event.getId()) >= maxTeams) {
             throw new FieldValidationException(EVENT_FIELD, TeamEventError.EVENT_FULL.name());
         }
+    }
+
+    /** The Free plan of the event's organization allows a few teams per event; Pro, and the owner's own events, have no limit. */
+    private void requireRoomInPlan(EventsEntity event) {
+        planLimitsService.requireCanEnrollTeam(event.getOrganizationId(),
+                () -> teamsEventsRepository.countActiveByEventId(event.getId()));
     }
 
     /** An event with no categories chosen is open to every team. */

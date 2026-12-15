@@ -51,6 +51,7 @@ class TeamsEventsServiceTest {
     @Mock private IEventRepository eventRepository;
     @Mock private IEventsCategoriesRepository eventsCategoriesRepository;
     @Mock private IMatchRepository matchRepository;
+    @Mock private com.platform.backend.modules.billing.application.iservices.IPlanLimitsService planLimitsService;
     @Mock private TeamsEventsMapper teamsEventsMapper;
 
     @InjectMocks

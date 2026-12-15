@@ -1,5 +1,6 @@
 package com.platform.backend.modules.organizations.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
 import com.platform.backend.modules.organizations.application.iservices.IOrganizationsService;
 import com.platform.backend.modules.organizations.application.mappers.OrganizationMapper;
@@ -37,6 +38,7 @@ public class OrganizationsService implements IOrganizationsService {
     private final IEventRepository eventRepository;
     private final ITeamRepository teamRepository;
     private final OrganizationMapper organizationMapper;
+    private final ISubscriptionService subscriptionService;
 
     @Transactional(readOnly = true)
     @Override
@@ -64,7 +66,9 @@ public class OrganizationsService implements IOrganizationsService {
         OrganizationsEntity organization = organizationMapper.toEntity(request);
         organization.setName(name);
         organization.setDescription(blankToNull(request.getDescription()));
-        return organizationMapper.toResponse(organizationRepository.save(organization));
+        OrganizationsEntity saved = organizationRepository.save(organization);
+        subscriptionService.startTrial(saved.getId());
+        return organizationMapper.toResponse(saved);
     }
 
     @Transactional

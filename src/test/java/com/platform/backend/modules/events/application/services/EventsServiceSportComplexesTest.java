@@ -50,6 +50,7 @@ class EventsServiceSportComplexesTest {
     @Mock private IEventTypeRepository eventTypeRepository;
     @Mock private IEventFormatRepository eventFormatRepository;
     @Mock private IMatchRepository matchRepository;
+    @Mock private com.platform.backend.modules.billing.application.iservices.IPlanLimitsService planLimitsService;
     @Mock private IEventsSportComplexesRepository eventsSportComplexesRepository;
     @Mock private ISportComplexRepository sportComplexRepository;
     @Mock private EventMapper eventMapper;
