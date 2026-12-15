@@ -1,11 +1,12 @@
 package com.platform.backend.modules.billing.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.enums.SubscriptionState;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.models.SubscriptionAccess;
-import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
+import com.platform.backend.modules.billing.domain.models.PlanLimits;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,15 +29,16 @@ class PlanLimitsServiceTest {
     private static final int FREE_TEAMS = 8;
 
     @Mock private ISubscriptionService subscriptionService;
+    @Mock private IPlanCatalogService planCatalogService;
 
     private PlanLimitsService planLimitsService;
     private final UUID organizationId = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        BillingProperties properties = new BillingProperties(3, 30, 3, 1500, "USD", FREE_EVENTS, FREE_TEAMS, 15,
-                "http://panel", "/return", "simulated", new BillingProperties.Payphone("http://x", "", ""));
-        planLimitsService = new PlanLimitsService(subscriptionService, properties);
+        planLimitsService = new PlanLimitsService(subscriptionService, planCatalogService);
+        lenient().when(planCatalogService.limitsOf(PlanTier.FREE)).thenReturn(new PlanLimits(FREE_EVENTS, FREE_TEAMS));
+        lenient().when(planCatalogService.limitsOf(PlanTier.PRO)).thenReturn(PlanLimits.UNLIMITED);
     }
 
     private void givenThePlanIs(PlanTier plan) {

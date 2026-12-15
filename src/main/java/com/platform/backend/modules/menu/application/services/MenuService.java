@@ -118,6 +118,9 @@ public class MenuService implements IMenuService {
         if (runsThePanel) {
             removeMobileOnlyItems(activeMenus, grantedMenuIds);
         }
+        if (isPlatformOwner) {
+            removeOrganizationOnlyItems(activeMenus, grantedMenuIds);
+        }
         return buildTree(new MenuTree(activeMenus).visibleFor(grantedMenuIds));
     }
 
@@ -127,6 +130,11 @@ public class MenuService implements IMenuService {
      */
     private void removeMobileOnlyItems(List<MenuEntity> menus, Set<UUID> grantedMenuIds) {
         menus.stream().filter(MenuEntity::isMobileOnly).map(MenuEntity::getId).forEach(grantedMenuIds::remove);
+    }
+
+    /** The owner is given every active item, but the ones of an organization («Mi plan») mean nothing to the owner. */
+    private void removeOrganizationOnlyItems(List<MenuEntity> menus, Set<UUID> grantedMenuIds) {
+        menus.stream().filter(MenuEntity::isOrganizationOnly).map(MenuEntity::getId).forEach(grantedMenuIds::remove);
     }
 
     /**

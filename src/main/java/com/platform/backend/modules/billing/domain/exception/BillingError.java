@@ -31,5 +31,26 @@ public enum BillingError {
     INVALID_OVERRIDE,
 
     /** Not one of the values of {@code PaymentStatus}. */
-    INVALID_STATUS
+    INVALID_STATUS,
+
+    /** Not one of the values of {@code PlanTier}. */
+    INVALID_PLAN,
+
+    /** The price of the paid plan is not a positive amount within what the system accepts. */
+    PRICE_OUT_OF_RANGE,
+
+    /** The days a payment covers are outside the allowed range. */
+    PERIOD_OUT_OF_RANGE,
+
+    /** The currency is not three letters (ISO 4217). */
+    INVALID_CURRENCY,
+
+    /** A limit that is not one of the values of {@code PlanFeature}. */
+    UNKNOWN_FEATURE,
+
+    /** A limit with a value below 1 or above what the system accepts (to remove a limit, leave it out). */
+    LIMIT_OUT_OF_RANGE,
+
+    /** The same limit listed twice. */
+    FEATURE_DUPLICATED
 }

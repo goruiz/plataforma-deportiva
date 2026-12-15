@@ -1,7 +1,9 @@
 package com.platform.backend.modules.billing.application.services;
 
 import com.platform.backend.modules.billing.application.iservices.IBillingPaymentsService;
+import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
+import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
 import com.platform.backend.modules.billing.domain.entities.PaymentEntity;
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
@@ -47,6 +49,7 @@ public class BillingPaymentsService implements IBillingPaymentsService {
 
     private final IPaymentRepository paymentRepository;
     private final ISubscriptionService subscriptionService;
+    private final IPlanCatalogService planCatalogService;
     private final PaymentProvider paymentProvider;
     private final BillingProperties properties;
     private final PaymentResponseMapper responseMapper;
@@ -132,9 +135,10 @@ public class BillingPaymentsService implements IBillingPaymentsService {
     private PaymentEntity newPendingPayment(UUID organizationId) {
         PaymentEntity payment = new PaymentEntity();
         payment.setOrganizationId(organizationId);
-        payment.setAmountCents(properties.priceCents());
-        payment.setCurrency(properties.currency());
-        payment.setPeriodDays(properties.periodDays());
+        BillingPlanEntity paidPlan = planCatalogService.paidPlan();
+        payment.setAmountCents(paidPlan.getPriceCents());
+        payment.setCurrency(paidPlan.getCurrency());
+        payment.setPeriodDays(paidPlan.getPeriodDays());
         payment.setProvider(paymentProvider.type());
         payment.setStatus(PaymentStatus.PENDING);
         payment.setClientTransactionId(UUID.randomUUID().toString());

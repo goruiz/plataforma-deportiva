@@ -42,6 +42,10 @@ public class MenuEntity extends BaseTranslatableEntity implements HasUniqueField
     @Column(name = "mobile_only", nullable = false)
     private boolean mobileOnly;
 
+    /** An item that belongs to an organization («Mi plan»): the platform owner has none, so it never reaches the owner. */
+    @Column(name = "organization_only", nullable = false)
+    private boolean organizationOnly;
+
     /** A screen the platform itself needs (the ones that manage the menu): it cannot be deleted, hidden or lose its url. */
     @Column(name = "is_system", nullable = false)
     private boolean system;
@@ -74,6 +78,9 @@ public class MenuEntity extends BaseTranslatableEntity implements HasUniqueField
 
     public boolean isOwnerOnly() { return ownerOnly; }
     public void setOwnerOnly(boolean ownerOnly) { this.ownerOnly = ownerOnly; }
+
+    public boolean isOrganizationOnly() { return organizationOnly; }
+    public void setOrganizationOnly(boolean organizationOnly) { this.organizationOnly = organizationOnly; }
 
     public boolean isMobileOnly() { return mobileOnly; }
     public void setMobileOnly(boolean mobileOnly) { this.mobileOnly = mobileOnly; }

@@ -2,7 +2,11 @@ package com.platform.backend.modules.billing.presentation.controllers;
 
 import com.platform.backend.modules.billing.application.iservices.IBillingOwnerService;
 import com.platform.backend.modules.billing.application.iservices.IBillingPaymentsService;
+import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
+import com.platform.backend.modules.billing.presentation.requests.UpdatePlanRequest.UpdatePlanRequest;
+import com.platform.backend.modules.billing.presentation.responses.PlanOfferResponse.PlanOfferResponse;
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.presentation.requests.AdjustCoverageRequest.AdjustCoverageRequest;
@@ -46,8 +50,10 @@ import java.util.UUID;
 public class BillingController {
 
     private static final String STATUS_FIELD = "status";
+    private static final String TIER_FIELD = "tier";
 
     private final ISubscriptionService subscriptionService;
+    private final IPlanCatalogService planCatalogService;
     private final IBillingPaymentsService paymentsService;
     private final IBillingOwnerService ownerService;
     private final ListQueryResolver listQueryResolver;
@@ -64,7 +70,7 @@ public class BillingController {
     @PreAuthorize(AccessRules.ADMIN_ONLY)
     @GetMapping("/plans")
     public ResponseEntity<ApiResponse<PlansCatalogResponse>> getPlans() {
-        return ResponseEntity.ok(ApiResponse.ok(subscriptionService.getPlansCatalog()));
+        return ResponseEntity.ok(ApiResponse.ok(planCatalogService.getCatalog()));
     }
 
     @PreAuthorize(AccessRules.ADMIN_ONLY)
@@ -89,6 +95,14 @@ public class BillingController {
     }
 
     // ---- The platform owner: every organization ----
+
+    /** Changes what a plan shows, costs and limits. */
+    @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
+    @PutMapping("/plans/{tier}")
+    public ResponseEntity<ApiResponse<PlanOfferResponse>> updatePlan(@PathVariable String tier,
+                                                                    @Valid @RequestBody UpdatePlanRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(planCatalogService.update(parseTier(tier), request)));
+    }
 
     @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
     @GetMapping("/organizations")
@@ -121,6 +135,14 @@ public class BillingController {
     public ResponseEntity<ApiResponse<OrganizationSubscriptionResponse>> adjustCoverage(
             @PathVariable UUID organizationId, @Valid @RequestBody AdjustCoverageRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(ownerService.adjustCoverage(organizationId, request)));
+    }
+
+    private static PlanTier parseTier(String value) {
+        try {
+            return PlanTier.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            throw new FieldValidationException(TIER_FIELD, BillingError.INVALID_PLAN.name());
+        }
     }
 
     private static PaymentStatus parseStatus(String value) {

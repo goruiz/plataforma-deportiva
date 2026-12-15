@@ -1,6 +1,9 @@
 package com.platform.backend.modules.billing.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
+import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.entities.PaymentEntity;
 import com.platform.backend.modules.billing.domain.enums.PaymentProviderType;
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
@@ -35,6 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -49,6 +53,7 @@ class BillingPaymentsServiceTest {
 
     @Mock private IPaymentRepository paymentRepository;
     @Mock private ISubscriptionService subscriptionService;
+    @Mock private IPlanCatalogService planCatalogService;
     @Mock private PaymentProvider paymentProvider;
 
     private BillingPaymentsService service;
@@ -56,10 +61,16 @@ class BillingPaymentsServiceTest {
 
     @BeforeEach
     void setUp() {
-        BillingProperties properties = new BillingProperties(3, PERIOD_DAYS, 3, PRICE_CENTS, "USD", 1, 8, 15,
+        BillingProperties properties = new BillingProperties(3, 3, 15,
                 "http://panel", "/my-plan/payment-result", "simulated", new BillingProperties.Payphone("http://x", "", ""));
-        service = new BillingPaymentsService(paymentRepository, subscriptionService, paymentProvider, properties,
-                new PaymentResponseMapper());
+        BillingPlanEntity paidPlan = new BillingPlanEntity();
+        paidPlan.setTier(PlanTier.PRO);
+        paidPlan.setPriceCents(PRICE_CENTS);
+        paidPlan.setCurrency("USD");
+        paidPlan.setPeriodDays(PERIOD_DAYS);
+        lenient().when(planCatalogService.paidPlan()).thenReturn(paidPlan);
+        service = new BillingPaymentsService(paymentRepository, subscriptionService, planCatalogService, paymentProvider,
+                properties, new PaymentResponseMapper());
     }
 
     @AfterEach

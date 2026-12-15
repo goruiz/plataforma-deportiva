@@ -1,10 +1,11 @@
 package com.platform.backend.modules.billing.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
-import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -16,14 +17,15 @@ import java.util.function.LongSupplier;
 public class PlanLimitsService implements IPlanLimitsService {
 
     private final ISubscriptionService subscriptionService;
-    private final BillingProperties properties;
+    private final IPlanCatalogService planCatalogService;
 
     @Override
     public PlanLimits limitsOf(UUID organizationId) {
-        if (organizationId == null || subscriptionService.accessOf(organizationId).isPro()) {
+        if (organizationId == null) {
             return PlanLimits.UNLIMITED;
         }
-        return properties.freeLimits();
+        PlanTier plan = subscriptionService.accessOf(organizationId).plan();
+        return planCatalogService.limitsOf(plan);
     }
 
     @Override

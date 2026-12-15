@@ -592,6 +592,20 @@ class MenuServiceTest {
     }
 
     @Test
+    void getForUser_whenTheUserIsThePlatformOwner_thenTheOrganizationOnlyMenusAreLeftOut() {
+        MenuEntity myPlan = screen("My plan", "/my-plan", null, 3);
+        myPlan.setOrganizationOnly(true);
+        storedMenus.add(myPlan);
+        UUID userId = UUID.randomUUID();
+        lenient().when(usersRolesRepository.findActiveRoleIdsByUserId(userId)).thenReturn(List.of(ownerRole.getId()));
+        lenient().when(rolesMenuRepository.findActiveVisibleByRoleIds(any())).thenReturn(List.of());
+
+        List<MenuTreeResponse> menu = menuService.getForUser(userId);
+
+        assertThat(menu).extracting(MenuTreeResponse::getName).doesNotContain("My plan");
+    }
+
+    @Test
     void getForUser_whenAnAdministratorAlsoHoldsAnAppRole_thenTheMobileAppMenusAreStillLeftOut() {
         addMobileAppMenus();
         RolesEntity appUserRole = role();

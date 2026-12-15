@@ -13,12 +13,7 @@ class BillingPropertiesBindingTest {
             .withUserConfiguration(BillingConfig.class)
             .withPropertyValues(
                     "app.billing.trial-months=3",
-                    "app.billing.period-days=30",
                     "app.billing.grace-days=3",
-                    "app.billing.price-cents=1500",
-                    "app.billing.currency=USD",
-                    "app.billing.free-max-active-events=1",
-                    "app.billing.free-max-teams-per-event=8",
                     "app.billing.pending-expiration-minutes=15",
                     "app.billing.panel-url=http://localhost:4200",
                     "app.billing.return-path=/my-plan/payment-result",
@@ -32,8 +27,8 @@ class BillingPropertiesBindingTest {
         contextRunner.run(context -> {
             BillingProperties properties = context.getBean(BillingProperties.class);
 
-            assertThat(properties.priceCents()).isEqualTo(1500);
-            assertThat(properties.freeLimits().maxTeamsPerEvent()).isEqualTo(8);
+            assertThat(properties.trialMonths()).isEqualTo(3);
+            assertThat(properties.graceDays()).isEqualTo(3);
             assertThat(properties.providerType()).isEqualTo(PaymentProviderType.SIMULATED);
             assertThat(properties.payphone()).isNotNull();
             assertThat(properties.payphone().baseUrl()).isEqualTo("https://pay.example.test");
