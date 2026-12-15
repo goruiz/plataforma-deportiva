@@ -9,5 +9,5 @@ import java.util.UUID;
 /** {@code organizationName} is filled only for the platform owner, who reads the payments of every organization. */
 public record PaymentResponse(UUID id, UUID organizationId, String organizationName, int amountCents, String currency,
                               int periodDays, PaymentStatus status, PaymentProviderType provider,
-                              String clientTransactionId, String failureReason, LocalDateTime paidAt,
+                              String clientTransactionId, String failureReason, String note, LocalDateTime paidAt,
                               LocalDateTime createdAt) {}

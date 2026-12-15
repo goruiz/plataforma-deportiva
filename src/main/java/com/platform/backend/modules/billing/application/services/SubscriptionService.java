@@ -18,6 +18,7 @@ import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -58,7 +59,8 @@ public class SubscriptionService implements ISubscriptionService {
                 subscription.getPaidUntil(), access.coveredUntil(), access.graceEndsAt(),
                 daysLeft(access.coveredUntil(), now),
                 new PlanLimitsResponse(limits.maxActiveEvents(), limits.maxTeamsPerEvent()),
-                new PriceResponse(paidPlan.getPriceCents(), paidPlan.getCurrency(), paidPlan.getPeriodDays()));
+                new PriceResponse(paidPlan.getPriceCents(), paidPlan.getCurrency(), paidPlan.getPeriodDays()),
+                StringUtils.hasText(properties.paymentInstructions()) ? properties.paymentInstructions().trim() : null);
     }
 
     @Transactional

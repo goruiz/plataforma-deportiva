@@ -1,14 +1,18 @@
 package com.platform.backend.modules.billing.application.services;
 
 import com.platform.backend.modules.billing.application.iservices.IBillingOwnerService;
+import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.domain.entities.OrganizationSubscriptionEntity;
+import com.platform.backend.modules.billing.domain.entities.PaymentEntity;
 import com.platform.backend.modules.billing.domain.enums.AccessOverride;
+import com.platform.backend.modules.billing.domain.enums.ManualPaymentMethod;
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.irepositories.IPaymentRepository;
 import com.platform.backend.modules.billing.domain.irepositories.ISubscriptionRepository;
 import com.platform.backend.modules.billing.domain.models.SubscriptionAccess;
 import com.platform.backend.modules.billing.presentation.requests.AdjustCoverageRequest.AdjustCoverageRequest;
+import com.platform.backend.modules.billing.presentation.requests.RegisterManualPaymentRequest.RegisterManualPaymentRequest;
 import com.platform.backend.modules.billing.presentation.requests.SetAccessOverrideRequest.SetAccessOverrideRequest;
 import com.platform.backend.modules.billing.presentation.responses.OrganizationSubscriptionResponse.OrganizationSubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.PaymentResponse.PaymentResponse;
@@ -30,6 +34,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -42,12 +47,18 @@ public class BillingOwnerService implements IBillingOwnerService {
     private static final String MODE_FIELD = "mode";
     private static final String NOTE_FIELD = "note";
     private static final String DAYS_FIELD = "days";
+    private static final String METHOD_FIELD = "method";
+    private static final String AMOUNT_FIELD = "amountCents";
     /** The most days one manual adjustment may move, a year either way, so a typo cannot hand out decades. */
     private static final int MAX_ADJUSTMENT_DAYS = 365;
+    /** What one payment registered by hand may be: the same limits a plan's price and period have, so a typo cannot slip in. */
+    private static final int MAX_PAYMENT_CENTS = 1_000_000;
+    private static final int MAX_PAYMENT_DAYS = 366;
 
     private final ISubscriptionRepository subscriptionRepository;
     private final IPaymentRepository paymentRepository;
     private final IOrganizationRepository organizationRepository;
+    private final IPlanCatalogService planCatalogService;
     private final SubscriptionService subscriptionService;
     private final SubscriptionAccessCalculator accessCalculator;
     private final PaymentResponseMapper paymentResponseMapper;
@@ -109,6 +120,54 @@ public class BillingOwnerService implements IBillingOwnerService {
         subscription.setOverrideNote(request.note().trim());
         log.info("Coverage of organization {} moved by {} days by hand", organizationId, days);
         return save(organizationId, subscription);
+    }
+
+    /**
+     * The organizer paid the platform owner by hand: it is recorded as a payment already received (so it shows in the
+     * history and in «last payment») and its days are added to what the organization has covered, like any payment.
+     */
+    @Transactional
+    @Override
+    public OrganizationSubscriptionResponse registerManualPayment(UUID organizationId,
+                                                                  RegisterManualPaymentRequest request) {
+        ManualPaymentMethod method = parseMethod(request.method());
+        if (request.amountCents() < 1 || request.amountCents() > MAX_PAYMENT_CENTS) {
+            throw new FieldValidationException(AMOUNT_FIELD, BillingError.AMOUNT_OUT_OF_RANGE.name());
+        }
+        if (request.days() < 1 || request.days() > MAX_PAYMENT_DAYS) {
+            throw new FieldValidationException(DAYS_FIELD, BillingError.PERIOD_OUT_OF_RANGE.name());
+        }
+        requireOrganization(organizationId);
+        paymentRepository.save(newManualPayment(organizationId, method, request));
+        subscriptionService.addPaidPeriod(organizationId, request.days());
+        log.info("Manual payment of {} cents ({}) registered for organization {}, {} days",
+                request.amountCents(), method, organizationId, request.days());
+        return toResponse(requireOrganization(organizationId), subscriptionService.findOrCreate(organizationId),
+                paymentRepository.lastPaidAtByOrganization().get(organizationId), now());
+    }
+
+    private PaymentEntity newManualPayment(UUID organizationId, ManualPaymentMethod method,
+                                           RegisterManualPaymentRequest request) {
+        PaymentEntity payment = new PaymentEntity();
+        payment.setOrganizationId(organizationId);
+        payment.setAmountCents(request.amountCents());
+        payment.setCurrency(planCatalogService.paidPlan().getCurrency());
+        payment.setPeriodDays(request.days());
+        payment.setStatus(PaymentStatus.PAID);
+        payment.setProvider(method.providerType());
+        // Every payment has a unique reference; a gateway would need it, a payment by hand just gets its own.
+        payment.setClientTransactionId(UUID.randomUUID().toString());
+        payment.setPaidAt(now());
+        payment.setNote(StringUtils.hasText(request.note()) ? request.note().trim() : null);
+        return payment;
+    }
+
+    private ManualPaymentMethod parseMethod(String method) {
+        try {
+            return ManualPaymentMethod.valueOf(method.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException invalidMethod) {
+            throw new FieldValidationException(METHOD_FIELD, BillingError.INVALID_PAYMENT_METHOD.name());
+        }
     }
 
     private OrganizationSubscriptionEntity lockedSubscriptionOf(UUID organizationId) {

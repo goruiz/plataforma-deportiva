@@ -38,8 +38,7 @@ class PlanCatalogServiceTest {
 
     @BeforeEach
     void setUp() {
-        BillingProperties properties = new BillingProperties(3, 3, 15, "http://panel", "/return", "simulated",
-                new BillingProperties.Payphone("http://x", "", ""));
+        BillingProperties properties = new BillingProperties(3, 3, "");
         service = new PlanCatalogService(planRepository, properties);
 
         freePlan = plan(PlanTier.FREE, 0);

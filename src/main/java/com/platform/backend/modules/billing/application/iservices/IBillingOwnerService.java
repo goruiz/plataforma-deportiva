@@ -2,6 +2,7 @@ package com.platform.backend.modules.billing.application.iservices;
 
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
 import com.platform.backend.modules.billing.presentation.requests.AdjustCoverageRequest.AdjustCoverageRequest;
+import com.platform.backend.modules.billing.presentation.requests.RegisterManualPaymentRequest.RegisterManualPaymentRequest;
 import com.platform.backend.modules.billing.presentation.requests.SetAccessOverrideRequest.SetAccessOverrideRequest;
 import com.platform.backend.modules.billing.presentation.responses.OrganizationSubscriptionResponse.OrganizationSubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.PaymentResponse.PaymentResponse;
@@ -23,4 +24,7 @@ public interface IBillingOwnerService {
 
     /** Gives or takes away days of coverage. */
     OrganizationSubscriptionResponse adjustCoverage(UUID organizationId, AdjustCoverageRequest request);
+
+    /** Records a payment received by hand (a transfer or cash) and adds the days it pays to the organization's plan. */
+    OrganizationSubscriptionResponse registerManualPayment(UUID organizationId, RegisterManualPaymentRequest request);
 }

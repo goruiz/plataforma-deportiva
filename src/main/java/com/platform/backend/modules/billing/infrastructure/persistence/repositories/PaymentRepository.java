@@ -14,10 +14,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -29,11 +27,6 @@ public class PaymentRepository implements IPaymentRepository {
     @Override
     public PaymentEntity save(PaymentEntity payment) {
         return jpaRepository.save(payment);
-    }
-
-    @Override
-    public Optional<PaymentEntity> lockByClientTransactionId(String clientTransactionId) {
-        return jpaRepository.lockByClientTransactionId(clientTransactionId);
     }
 
     @Override
@@ -57,11 +50,5 @@ public class PaymentRepository implements IPaymentRepository {
             lastPaidAt.put((UUID) row[0], (LocalDateTime) row[1]);
         }
         return lastPaidAt;
-    }
-
-    @Override
-    public int expirePendingCreatedBefore(LocalDateTime cutoff) {
-        return jpaRepository.expirePending(PaymentStatus.PENDING, PaymentStatus.EXPIRED, cutoff,
-                LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
     }
 }

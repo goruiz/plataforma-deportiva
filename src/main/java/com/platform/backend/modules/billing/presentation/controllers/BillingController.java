@@ -10,9 +10,8 @@ import com.platform.backend.modules.billing.presentation.responses.PlanOfferResp
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.presentation.requests.AdjustCoverageRequest.AdjustCoverageRequest;
-import com.platform.backend.modules.billing.presentation.requests.ConfirmPaymentRequest.ConfirmPaymentRequest;
+import com.platform.backend.modules.billing.presentation.requests.RegisterManualPaymentRequest.RegisterManualPaymentRequest;
 import com.platform.backend.modules.billing.presentation.requests.SetAccessOverrideRequest.SetAccessOverrideRequest;
-import com.platform.backend.modules.billing.presentation.responses.CheckoutResponse.CheckoutResponse;
 import com.platform.backend.modules.billing.presentation.responses.MySubscriptionResponse.MySubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.OrganizationSubscriptionResponse.OrganizationSubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.PaymentResponse.PaymentResponse;
@@ -43,7 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-@Tag(name = "Billing", description = "Plans (Free or Pro) and the payments that move an organization to Pro")
+@Tag(name = "Billing", description = "Plans (Free or Pro) and the payments, registered by the platform owner, that move an organization to Pro")
 @RestController
 @RequestMapping("/billing")
 @RequiredArgsConstructor
@@ -80,20 +79,6 @@ public class BillingController {
         return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(paymentsService.listMine(pageQuery))));
     }
 
-    /** Starts the payment of one Pro period; the client opens the returned address in the browser. */
-    @PreAuthorize(AccessRules.ADMIN_ONLY)
-    @PostMapping("/checkout")
-    public ResponseEntity<ApiResponse<CheckoutResponse>> startCheckout() {
-        return ResponseEntity.ok(ApiResponse.ok(paymentsService.startCheckout()));
-    }
-
-    /** Called by the panel when the provider sends the buyer back; the provider, not the browser, says if it was paid. */
-    @PreAuthorize(AccessRules.ADMIN_ONLY)
-    @PostMapping("/confirm")
-    public ResponseEntity<ApiResponse<PaymentResponse>> confirm(@Valid @RequestBody ConfirmPaymentRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok(paymentsService.confirm(request)));
-    }
-
     // ---- The platform owner: every organization ----
 
     /** Changes what a plan shows, costs and limits. */
@@ -127,6 +112,14 @@ public class BillingController {
     public ResponseEntity<ApiResponse<OrganizationSubscriptionResponse>> setAccessOverride(
             @PathVariable UUID organizationId, @Valid @RequestBody SetAccessOverrideRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(ownerService.setAccessOverride(organizationId, request)));
+    }
+
+    /** Records a payment the owner received by hand (transfer or cash) and adds the days it pays. */
+    @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
+    @PostMapping("/organizations/{organizationId}/manual-payments")
+    public ResponseEntity<ApiResponse<OrganizationSubscriptionResponse>> registerManualPayment(
+            @PathVariable UUID organizationId, @Valid @RequestBody RegisterManualPaymentRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(ownerService.registerManualPayment(organizationId, request)));
     }
 
     /** Gives or takes away days of coverage. */

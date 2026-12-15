@@ -13,8 +13,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * One attempt to charge an organization for a period of Pro. {@code clientTransactionId} is what the backend sent to
- * the provider and what identifies the payment when the buyer comes back.
+ * One payment of an organization for a period of Pro. {@code clientTransactionId} is the payment's unique reference
+ * (it is what a payment gateway will need to identify the payment when the buyer comes back).
  */
 @Entity
 @Table(name = "payments")
@@ -55,6 +55,10 @@ public class PaymentEntity extends BaseEntity {
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
+    /** What the platform owner wrote when registering a payment by hand: a receipt number, who handed the cash... */
+    @Column(length = 300)
+    private String note;
+
     public PaymentEntity() {}
 
     public UUID getOrganizationId() { return organizationId; }
@@ -89,4 +93,7 @@ public class PaymentEntity extends BaseEntity {
 
     public LocalDateTime getPaidAt() { return paidAt; }
     public void setPaidAt(LocalDateTime paidAt) { this.paidAt = paidAt; }
+
+    public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
 }
