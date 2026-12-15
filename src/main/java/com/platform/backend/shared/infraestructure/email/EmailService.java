@@ -45,7 +45,7 @@ public class EmailService {
     public void sendRegistrationInvitation(String to, String teamName, String token) {
         String registrationUrl = webLink("/register?inviteToken=", token);
         sendHtmlEmail(to,
-                "Únete a " + teamName + " en la Plataforma Deportiva",
+                "Únete a " + teamName + " en De Rebote",
                 buildRegistrationInvitationHtml(teamName, registrationUrl));
     }
 
@@ -53,7 +53,7 @@ public class EmailService {
         String resetUrl = webLink("/reset-password?token=", token);
         String mobileResetUrl = mobileDeepLinkScheme + "://reset-password?token=" + token;
         sendHtmlEmail(to,
-                "Restablece tu contraseña de la Plataforma Deportiva",
+                "Restablece tu contraseña de De Rebote",
                 buildPasswordResetHtml(firstName, resetUrl, mobileResetUrl));
     }
 
@@ -75,13 +75,13 @@ public class EmailService {
         String verificationUrl = webLink("/verify-email?token=", token);
         String mobileVerificationUrl = mobileDeepLinkScheme + "://verify-email?token=" + token;
         sendHtmlEmail(to,
-                "Confirma tu correo en la Plataforma Deportiva",
+                "Confirma tu correo en De Rebote",
                 buildEmailVerificationHtml(firstName, verificationUrl, mobileVerificationUrl));
     }
 
     public void sendUserCreatedWithTemporaryPassword(String to, String firstName, String temporaryPassword) {
         sendHtmlEmail(to,
-                "Tu cuenta en la Plataforma Deportiva",
+                "Tu cuenta en De Rebote",
                 buildUserCreatedHtml(firstName, to, temporaryPassword));
     }
 
@@ -112,7 +112,7 @@ public class EmailService {
                   <p>Has sido invitado a unirte al equipo <strong>%s</strong>.</p>
                   <p>Inicia sesión en la plataforma para aceptar la invitación.</p>
                   <br/>
-                  <p>Plataforma Deportiva</p>
+                  <p>De Rebote</p>
                 </body>
                 </html>
                 """.formatted(HtmlUtils.htmlEscape(playerName), HtmlUtils.htmlEscape(teamName));
@@ -122,7 +122,7 @@ public class EmailService {
         return """
                 <html>
                 <body style="font-family: Arial, sans-serif; color: #333;">
-                  <h2>¡Te han invitado a la Plataforma Deportiva!</h2>
+                  <h2>¡Te han invitado a De Rebote!</h2>
                   <p>Has sido invitado a unirte al equipo <strong>%s</strong>.</p>
                   <p>Completa tu registro haciendo clic en el botón:</p>
                   <a href="%s"
@@ -134,7 +134,7 @@ public class EmailService {
                   <p>Si el botón no funciona, copia este enlace en tu navegador:</p>
                   <p>%s</p>
                   <br/>
-                  <p>Plataforma Deportiva</p>
+                  <p>De Rebote</p>
                 </body>
                 </html>
                 """.formatted(
@@ -148,7 +148,7 @@ public class EmailService {
                 <html>
                 <body style="font-family: Arial, sans-serif; color: #333;">
                   <h2>¡Hola, %s!</h2>
-                  <p>Se ha creado tu cuenta en la <strong>Plataforma Deportiva</strong>.</p>
+                  <p>Se ha creado tu cuenta en <strong>De Rebote</strong>.</p>
                   <p>Para iniciar sesión usa estos datos:</p>
                   <p>
                     Correo: <strong>%s</strong><br/>
@@ -157,7 +157,7 @@ public class EmailService {
                   </p>
                   <p>Esta contraseña fue generada automáticamente. No la compartas con nadie.</p>
                   <br/>
-                  <p>Plataforma Deportiva</p>
+                  <p>De Rebote</p>
                 </body>
                 </html>
                 """.formatted(
@@ -183,7 +183,7 @@ public class EmailService {
                 <p><a href="%s">%s</a></p>
                   <p>Si no solicitaste este cambio, puedes ignorar este correo.</p>
                   <br/>
-                  <p>Plataforma Deportiva</p>
+                  <p>De Rebote</p>
                 </body>
                 </html>
                 """.formatted(
@@ -199,7 +199,7 @@ public class EmailService {
                 <html>
                 <body style="font-family: Arial, sans-serif; color: #333;">
                   <h2>Hola, %s</h2>
-                  <p>Confirma tu correo para unirte a equipos desde la Plataforma Deportiva.</p>
+                  <p>Confirma tu correo para unirte a equipos desde De Rebote.</p>
                   <p>El enlace vence en %d horas.</p>
                   <a href="%s"
                      style="display:inline-block;padding:12px 24px;background:#1976D2;color:#fff;
@@ -211,7 +211,7 @@ public class EmailService {
                   <p><a href="%s">%s</a></p>
                   <p>Si no creaste esta cuenta, puedes ignorar este correo.</p>
                   <br/>
-                  <p>Plataforma Deportiva</p>
+                  <p>De Rebote</p>
                 </body>
                 </html>
                 """.formatted(

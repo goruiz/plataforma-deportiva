@@ -17,7 +17,7 @@ public class SwaggerConfig {
     public OpenAPI openAPI() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("Sports Platform API")
+                        .title("De Rebote API")
                         .description("REST API for managing sports platform: users, teams, players, events, matches, courts, menus and permissions.")
                         .version("1.0.0"))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH))
