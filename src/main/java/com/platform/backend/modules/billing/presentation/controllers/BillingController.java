@@ -12,6 +12,7 @@ import com.platform.backend.modules.billing.presentation.responses.CheckoutRespo
 import com.platform.backend.modules.billing.presentation.responses.MySubscriptionResponse.MySubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.OrganizationSubscriptionResponse.OrganizationSubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.PaymentResponse.PaymentResponse;
+import com.platform.backend.modules.billing.presentation.responses.PlansCatalogResponse.PlansCatalogResponse;
 import com.platform.backend.shared.domain.pagination.PageQuery;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.pagination.ListQueryResolver;
@@ -57,6 +58,13 @@ public class BillingController {
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<MySubscriptionResponse>> getMine() {
         return ResponseEntity.ok(ApiResponse.ok(subscriptionService.getMine()));
+    }
+
+    /** What each plan includes and costs, for the «plans» section of the panel (the numbers are configuration, not text). */
+    @PreAuthorize(AccessRules.ADMIN_ONLY)
+    @GetMapping("/plans")
+    public ResponseEntity<ApiResponse<PlansCatalogResponse>> getPlans() {
+        return ResponseEntity.ok(ApiResponse.ok(subscriptionService.getPlansCatalog()));
     }
 
     @PreAuthorize(AccessRules.ADMIN_ONLY)

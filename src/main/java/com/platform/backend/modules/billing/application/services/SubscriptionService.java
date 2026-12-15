@@ -3,6 +3,7 @@ package com.platform.backend.modules.billing.application.services;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
 import com.platform.backend.modules.billing.domain.entities.OrganizationSubscriptionEntity;
 import com.platform.backend.modules.billing.domain.enums.AccessOverride;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.irepositories.ISubscriptionRepository;
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
@@ -10,6 +11,8 @@ import com.platform.backend.modules.billing.domain.models.SubscriptionAccess;
 import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
 import com.platform.backend.modules.billing.presentation.responses.MySubscriptionResponse.MySubscriptionResponse;
 import com.platform.backend.modules.billing.presentation.responses.PlanLimitsResponse.PlanLimitsResponse;
+import com.platform.backend.modules.billing.presentation.responses.PlanOfferResponse.PlanOfferResponse;
+import com.platform.backend.modules.billing.presentation.responses.PlansCatalogResponse.PlansCatalogResponse;
 import com.platform.backend.modules.billing.presentation.responses.PriceResponse.PriceResponse;
 import com.platform.backend.shared.domain.tenancy.TenantScope;
 import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
@@ -20,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -55,6 +59,17 @@ public class SubscriptionService implements ISubscriptionService {
                 daysLeft(access.coveredUntil(), now),
                 new PlanLimitsResponse(limits.maxActiveEvents(), limits.maxTeamsPerEvent()),
                 new PriceResponse(properties.priceCents(), properties.currency(), properties.periodDays()));
+    }
+
+    @Override
+    public PlansCatalogResponse getPlansCatalog() {
+        PlanLimits freeLimits = properties.freeLimits();
+        PlanOfferResponse free = new PlanOfferResponse(PlanTier.FREE,
+                new PlanLimitsResponse(freeLimits.maxActiveEvents(), freeLimits.maxTeamsPerEvent()), null);
+        PlanOfferResponse pro = new PlanOfferResponse(PlanTier.PRO,
+                new PlanLimitsResponse(PlanLimits.UNLIMITED.maxActiveEvents(), PlanLimits.UNLIMITED.maxTeamsPerEvent()),
+                new PriceResponse(properties.priceCents(), properties.currency(), properties.periodDays()));
+        return new PlansCatalogResponse(properties.trialMonths(), properties.graceDays(), List.of(free, pro));
     }
 
     @Transactional
