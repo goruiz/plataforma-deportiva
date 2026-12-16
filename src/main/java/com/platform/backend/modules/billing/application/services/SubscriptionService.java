@@ -77,7 +77,7 @@ public class SubscriptionService implements ISubscriptionService {
             return null;
         }
         BillingPlanEntity paidPlan = planCatalogService.paidPlan(plan);
-        return new PriceResponse(paidPlan.getPriceCents(), paidPlan.getCurrency(), paidPlan.getPeriodDays());
+        return PriceResponse.of(paidPlan);
     }
 
     /** Every organization has a subscription; one that predates billing gets its trial the first time it is needed. */

@@ -45,7 +45,7 @@ public enum BillingError {
     /** The amount received is not within what the system accepts (positive, or zero for a courtesy and only then). */
     AMOUNT_OUT_OF_RANGE,
 
-    /** The last day does not add days to what is covered (nor change the plan), or is more than a year away. */
+    /** The last day does not add days to what is covered (nor change the plan), or is further away than the system allows (two years). */
     UNTIL_OUT_OF_RANGE,
 
     /** Not one of the values of {@code PlanTier}, or the free plan where a paid one is needed. */
@@ -70,5 +70,11 @@ public enum BillingError {
     LIMIT_OUT_OF_RANGE,
 
     /** The same limit listed twice. */
-    FEATURE_DUPLICATED
+    FEATURE_DUPLICATED,
+
+    /** A term that is not one of the values of {@code BillingTerm}. */
+    UNKNOWN_TERM,
+
+    /** The same term listed twice. */
+    TERM_DUPLICATED
 }

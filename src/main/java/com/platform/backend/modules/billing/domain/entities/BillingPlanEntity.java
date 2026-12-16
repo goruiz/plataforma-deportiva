@@ -1,5 +1,6 @@
 package com.platform.backend.modules.billing.domain.entities;
 
+import com.platform.backend.modules.billing.domain.enums.BillingTerm;
 import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
@@ -61,6 +62,14 @@ public class BillingPlanEntity extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private Set<PlanCapability> capabilities = EnumSet.noneOf(PlanCapability.class);
 
+    /** What each longer term costs as a whole; a term without a row has no special price. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "billing_plan_term_prices", joinColumns = @JoinColumn(name = "plan_id"))
+    @MapKeyColumn(name = "term", length = 20)
+    @MapKeyEnumerated(EnumType.STRING)
+    @Column(name = "price_cents", nullable = false)
+    private Map<BillingTerm, Integer> termPrices = new EnumMap<>(BillingTerm.class);
+
     public BillingPlanEntity() {}
 
     public PlanTier getTier() { return tier; }
@@ -83,6 +92,9 @@ public class BillingPlanEntity extends BaseEntity {
 
     public Map<PlanFeature, Integer> getLimits() { return limits; }
     public void setLimits(Map<PlanFeature, Integer> limits) { this.limits = limits; }
+
+    public Map<BillingTerm, Integer> getTermPrices() { return termPrices; }
+    public void setTermPrices(Map<BillingTerm, Integer> termPrices) { this.termPrices = termPrices; }
 
     public Set<PlanCapability> getCapabilities() { return capabilities; }
     public void setCapabilities(Set<PlanCapability> capabilities) { this.capabilities = capabilities; }

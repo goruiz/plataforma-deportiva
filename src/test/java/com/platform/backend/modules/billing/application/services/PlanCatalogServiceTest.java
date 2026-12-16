@@ -1,6 +1,7 @@
 package com.platform.backend.modules.billing.application.services;
 
 import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
+import com.platform.backend.modules.billing.domain.enums.BillingTerm;
 import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
@@ -9,8 +10,10 @@ import com.platform.backend.modules.billing.domain.irepositories.IPlanRepository
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
 import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
 import com.platform.backend.modules.billing.presentation.requests.PlanLimitRequest.PlanLimitRequest;
+import com.platform.backend.modules.billing.presentation.requests.TermPriceRequest.TermPriceRequest;
 import com.platform.backend.modules.billing.presentation.requests.UpdatePlanRequest.UpdatePlanRequest;
 import com.platform.backend.modules.billing.presentation.responses.PlanOfferResponse.PlanOfferResponse;
+import com.platform.backend.modules.billing.presentation.responses.TermPriceResponse.TermPriceResponse;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -189,6 +192,63 @@ class PlanCatalogServiceTest {
                 BillingError.LIMIT_OUT_OF_RANGE);
         assertRefused(request(null, 1500, "USD", 30, new PlanLimitRequest("MAX_ACTIVE_EVENTS", 1),
                 new PlanLimitRequest("MAX_ACTIVE_EVENTS", 2)), "limits", BillingError.FEATURE_DUPLICATED);
+    }
+
+    private static UpdatePlanRequest requestWithTermPrices(TermPriceRequest... termPrices) {
+        return new UpdatePlanRequest(null, null, 1500, "USD", 30, List.of(), List.of(), List.of(termPrices));
+    }
+
+    @Test
+    void update_whenTermPricesAreSent_thenTheyReplaceTheOnesThePlanHad() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+
+        PlanOfferResponse updated = service.update(PlanTier.PRO, requestWithTermPrices(
+                new TermPriceRequest("quarterly", 4100), new TermPriceRequest("SEMIANNUAL", 7800)));
+
+        assertThat(proPlan.getTermPrices()).containsOnlyKeys(BillingTerm.QUARTERLY, BillingTerm.SEMIANNUAL);
+        assertThat(updated.price().termPrices()).extracting(TermPriceResponse::term, TermPriceResponse::months,
+                TermPriceResponse::amountCents).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(BillingTerm.QUARTERLY, 3, 4100),
+                org.assertj.core.groups.Tuple.tuple(BillingTerm.SEMIANNUAL, 6, 7800));
+    }
+
+    @Test
+    void update_whenTermPricesAreNotSent_thenThePlanKeepsItsOwn() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+
+        service.update(PlanTier.PRO, request(null, 1500, "USD", 30));
+
+        assertThat(proPlan.getTermPrices()).containsEntry(BillingTerm.ANNUAL, 15000);
+    }
+
+    @Test
+    void update_whenAnEmptyListOfTermPricesIsSent_thenTheyAreAllRemoved() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+
+        service.update(PlanTier.PRO, requestWithTermPrices());
+
+        assertThat(proPlan.getTermPrices()).isEmpty();
+    }
+
+    @Test
+    void update_whenATermPriceIsUnknownOutOfRangeOrRepeated_thenRefuseItAndChangeNothing() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+
+        assertRefused(requestWithTermPrices(new TermPriceRequest("DECADE", 100)), "termPrices", BillingError.UNKNOWN_TERM);
+        assertRefused(requestWithTermPrices(new TermPriceRequest("ANNUAL", 0)), "termPrices",
+                BillingError.PRICE_OUT_OF_RANGE);
+        assertRefused(requestWithTermPrices(new TermPriceRequest("ANNUAL", 1_000_001)), "termPrices",
+                BillingError.PRICE_OUT_OF_RANGE);
+        assertRefused(requestWithTermPrices(new TermPriceRequest("ANNUAL", 100), new TermPriceRequest("annual", 200)),
+                "termPrices", BillingError.TERM_DUPLICATED);
+        assertThat(proPlan.getTermPrices()).containsOnly(Map.entry(BillingTerm.ANNUAL, 15000));
+    }
+
+    @Test
+    void update_whenTheFreePlanIsEdited_thenTermPricesAreIgnored() {
+        service.update(PlanTier.FREE, requestWithTermPrices(new TermPriceRequest("ANNUAL", 100)));
+
+        assertThat(freePlan.getTermPrices()).isEmpty();
     }
 
     private void assertRefused(UpdatePlanRequest request, String field, BillingError error) {

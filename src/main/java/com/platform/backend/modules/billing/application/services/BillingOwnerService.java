@@ -57,8 +57,8 @@ public class BillingOwnerService implements IBillingOwnerService {
     private static final int MAX_ADJUSTMENT_DAYS = 365;
     /** The most a payment registered by hand may be: the same limit a plan's price has, so a typo cannot slip in. */
     private static final int MAX_PAYMENT_CENTS = 1_000_000;
-    /** How far ahead the last day of Pro may be, counted from today. */
-    private static final int MAX_UNTIL_DAYS_AHEAD = 366;
+    /** How far ahead the last day of a paid plan may be, counted from today: two years, so an annual payment fits while a year is still covered. */
+    private static final int MAX_UNTIL_DAYS_AHEAD = 732;
 
     private final ISubscriptionRepository subscriptionRepository;
     private final IPaymentRepository paymentRepository;
@@ -187,14 +187,14 @@ public class BillingOwnerService implements IBillingOwnerService {
     }
 
     /**
-     * The last day must add days to what is covered (or, when the plan changes, at least keep them) and stay within a year
-     * from today, so a typo cannot hand out decades.
+     * The last day must add days to what is covered (or, when the plan changes, at least keep them) and stay within two
+     * years from today, so a typo cannot hand out decades.
      */
     private void requireValidUntil(LocalDate until, LocalDateTime coveredUntil, LocalDateTime periodStart,
                                    LocalDateTime now, boolean changesPlan) {
         boolean addsDays = changesPlan ? !coveredUntil.isBefore(periodStart) : coveredUntil.isAfter(periodStart);
-        boolean withinAYear = !until.isAfter(now.toLocalDate().plusDays(MAX_UNTIL_DAYS_AHEAD));
-        if (!addsDays || !withinAYear) {
+        boolean withinTheHorizon = !until.isAfter(now.toLocalDate().plusDays(MAX_UNTIL_DAYS_AHEAD));
+        if (!addsDays || !withinTheHorizon) {
             throw new FieldValidationException(UNTIL_FIELD, BillingError.UNTIL_OUT_OF_RANGE.name());
         }
     }

@@ -251,9 +251,9 @@ class BillingOwnerServiceTest {
     }
 
     @Test
-    void registerManualPayment_withALastDayMoreThanAYearAway_thenRefuseIt() {
+    void registerManualPayment_withALastDayMoreThanTwoYearsAway_thenRefuseIt() {
         assertThatThrownBy(() -> service.registerManualPayment(organizationId,
-                request("CASH", PRICE_CENTS, inDays(367), null)))
+                request("CASH", PRICE_CENTS, inDays(733), null)))
                 .isInstanceOf(FieldValidationException.class)
                 .hasMessageContaining(BillingError.UNTIL_OUT_OF_RANGE.name());
         verify(paymentRepository, never()).save(any());

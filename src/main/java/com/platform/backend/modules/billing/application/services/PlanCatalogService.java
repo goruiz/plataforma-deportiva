@@ -2,6 +2,7 @@ package com.platform.backend.modules.billing.application.services;
 
 import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
+import com.platform.backend.modules.billing.domain.enums.BillingTerm;
 import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
@@ -10,6 +11,7 @@ import com.platform.backend.modules.billing.domain.irepositories.IPlanRepository
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
 import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
 import com.platform.backend.modules.billing.presentation.requests.PlanLimitRequest.PlanLimitRequest;
+import com.platform.backend.modules.billing.presentation.requests.TermPriceRequest.TermPriceRequest;
 import com.platform.backend.modules.billing.presentation.requests.UpdatePlanRequest.UpdatePlanRequest;
 import com.platform.backend.modules.billing.presentation.responses.PlanLimitEntryResponse.PlanLimitEntryResponse;
 import com.platform.backend.modules.billing.presentation.responses.PlanOfferResponse.PlanOfferResponse;
@@ -40,6 +42,7 @@ public class PlanCatalogService implements IPlanCatalogService {
     private static final String PERIOD_FIELD = "periodDays";
     private static final String LIMITS_FIELD = "limits";
     private static final String CAPABILITIES_FIELD = "capabilities";
+    private static final String TERM_PRICES_FIELD = "termPrices";
 
     /** What the system accepts, so a typo cannot publish a price of a million dollars or a limit of billions. */
     private static final int MAX_PRICE_CENTS = 1_000_000;
@@ -82,8 +85,10 @@ public class PlanCatalogService implements IPlanCatalogService {
         BillingPlanEntity plan = requirePlan(tier);
         Map<PlanFeature, Integer> limits = validatedLimits(request.limits());
         Set<PlanCapability> capabilities = validatedCapabilities(request.capabilities());
+        Map<BillingTerm, Integer> termPrices = tier.isPaid() ? validatedTermPrices(request.termPrices()) : null;
         if (tier.isPaid()) {
             applyPaidTerms(plan, request);
+            replaceTermPrices(plan, termPrices);
         }
         plan.setName(blankToNull(request.name()));
         plan.setDescription(blankToNull(request.description()));
@@ -109,6 +114,39 @@ public class PlanCatalogService implements IPlanCatalogService {
         plan.setPriceCents(request.priceCents());
         plan.setPeriodDays(request.periodDays());
         plan.setCurrency(currency);
+    }
+
+    /** Null means the request did not mention term prices, so the plan keeps the ones it has. */
+    private Map<BillingTerm, Integer> validatedTermPrices(List<TermPriceRequest> requested) {
+        if (requested == null) {
+            return null;
+        }
+        Map<BillingTerm, Integer> termPrices = new EnumMap<>(BillingTerm.class);
+        for (TermPriceRequest termPrice : requested) {
+            BillingTerm term = parseTerm(termPrice.term());
+            if (termPrice.priceCents() < 1 || termPrice.priceCents() > MAX_PRICE_CENTS) {
+                throw new FieldValidationException(TERM_PRICES_FIELD, BillingError.PRICE_OUT_OF_RANGE.name());
+            }
+            if (termPrices.put(term, termPrice.priceCents()) != null) {
+                throw new FieldValidationException(TERM_PRICES_FIELD, BillingError.TERM_DUPLICATED.name());
+            }
+        }
+        return termPrices;
+    }
+
+    private void replaceTermPrices(BillingPlanEntity plan, Map<BillingTerm, Integer> termPrices) {
+        if (termPrices != null) {
+            plan.getTermPrices().clear();
+            plan.getTermPrices().putAll(termPrices);
+        }
+    }
+
+    private BillingTerm parseTerm(String raw) {
+        try {
+            return BillingTerm.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException unknown) {
+            throw new FieldValidationException(TERM_PRICES_FIELD, BillingError.UNKNOWN_TERM.name());
+        }
     }
 
     private Map<PlanFeature, Integer> validatedLimits(List<PlanLimitRequest> requested) {
@@ -157,7 +195,7 @@ public class PlanCatalogService implements IPlanCatalogService {
                 .toList();
         List<PlanCapability> capabilities = plan.getCapabilities().stream().sorted().toList();
         PriceResponse price = plan.getTier().isPaid()
-                ? new PriceResponse(plan.getPriceCents(), plan.getCurrency(), plan.getPeriodDays())
+                ? PriceResponse.of(plan)
                 : null;
         return new PlanOfferResponse(plan.getTier(), plan.getName(), plan.getDescription(), limits, capabilities, price);
     }
