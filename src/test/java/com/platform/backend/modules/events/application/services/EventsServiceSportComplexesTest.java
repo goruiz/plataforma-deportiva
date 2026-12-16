@@ -1,5 +1,6 @@
 package com.platform.backend.modules.events.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.application.mappers.EventMapper;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.entities.EventsSportComplexesEntity;
@@ -46,6 +47,7 @@ class EventsServiceSportComplexesTest {
     private static final UUID COMPLEX_2 = new UUID(2, 2);
     private static final UUID COMPLEX_3 = new UUID(2, 3);
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IEventRepository eventRepository;
     @Mock private IEventTypeRepository eventTypeRepository;
     @Mock private IEventFormatRepository eventFormatRepository;

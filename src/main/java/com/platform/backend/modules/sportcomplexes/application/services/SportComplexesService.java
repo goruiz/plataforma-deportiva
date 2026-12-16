@@ -1,5 +1,6 @@
 package com.platform.backend.modules.sportcomplexes.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.sportcomplexes.application.iservices.ISportComplexesService;
@@ -33,21 +34,22 @@ public class SportComplexesService implements ISportComplexesService {
     private final ISportComplexRepository sportComplexRepository;
     private final ICourtRepository courtRepository;
     private final IPlanLimitsService planLimitsService;
+    private final IPlanOverageService planOverageService;
     private final SportComplexMapper sportComplexMapper;
 
     @Transactional(readOnly = true)
     @Override
     public List<SportComplexResponse> getAll() {
-        return sportComplexRepository.findAllActive()
+        return flagLockedByPlan(sportComplexRepository.findAllActive()
                 .stream()
                 .map(sportComplexMapper::toResponse)
-                .toList();
+                .toList());
     }
 
     @Transactional(readOnly = true)
     @Override
     public SportComplexResponse getById(UUID id) {
-        return sportComplexMapper.toResponse(findActiveOrThrow(id));
+        return flagLockedByPlan(sportComplexMapper.toResponse(findActiveOrThrow(id)));
     }
 
     @Transactional
@@ -138,5 +140,18 @@ public class SportComplexesService implements ISportComplexesService {
 
     private FieldValidationException nameAlreadyExists() {
         return new FieldValidationException(NAME_FIELD, SportComplexError.NAME_ALREADY_EXISTS.name());
+    }
+
+    /** The complexes the plan of their organization no longer covers: they stay as they are until it does. */
+    private List<SportComplexResponse> flagLockedByPlan(List<SportComplexResponse> responses) {
+        java.util.Set<UUID> locked = planOverageService.lockedSportComplexIdsOf(
+                responses.stream().map(SportComplexResponse::getOrganizationId).toList());
+        responses.forEach(response -> response.setLockedByPlan(locked.contains(response.getId())));
+        return responses;
+    }
+
+    private SportComplexResponse flagLockedByPlan(SportComplexResponse response) {
+        flagLockedByPlan(List.of(response));
+        return response;
     }
 }

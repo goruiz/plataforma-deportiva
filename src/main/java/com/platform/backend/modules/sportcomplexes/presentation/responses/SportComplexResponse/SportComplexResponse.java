@@ -16,6 +16,8 @@ public class SportComplexResponse {
     private Double longitude;
     /** The customer organization this complex belongs to; null for the platform owner's own. */
     private UUID organizationId;
+    /** True when the organization's plan no longer covers the complex: it cannot be edited until the plan does. */
+    private Boolean lockedByPlan = false;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

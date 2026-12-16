@@ -1,5 +1,6 @@
 package com.platform.backend.modules.events.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.application.mappers.EventMapper;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.enums.EventStatus;
@@ -44,6 +45,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class EventsServiceStatusTest {
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IEventRepository eventRepository;
     @Mock private IEventTypeRepository eventTypeRepository;
     @Mock private IEventFormatRepository eventFormatRepository;

@@ -1,5 +1,6 @@
 package com.platform.backend.modules.events.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.application.mappers.EventMapper;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.exception.EventError;
@@ -37,6 +38,7 @@ class EventsServiceSearchTest {
 
     private static final PageQuery FIRST_PAGE = new PageQuery(0, 20);
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IEventRepository eventRepository;
     @Mock private IEventTypeRepository eventTypeRepository;
     @Mock private IEventFormatRepository eventFormatRepository;

@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
 import com.platform.backend.modules.matches.application.iservices.IMatchEventsService;
 import com.platform.backend.modules.matches.application.mappers.MatchEventMapper;
@@ -43,6 +44,7 @@ public class MatchEventsService implements IMatchEventsService {
     private static final String EVENT_TYPE_FIELD = "eventType";
     private static final String REPLACED_PLAYER_FIELD = "replacedPlayerId";
 
+    private final IPlanOverageService planOverageService;
     private final IMatchEventRepository matchEventRepository;
     private final IMatchRepository matchRepository;
     private final IEventRepository eventRepository;
@@ -80,6 +82,7 @@ public class MatchEventsService implements IMatchEventsService {
     public MatchEventResponse create(CreateMatchEventRequest request) {
         MatchesEntity match = findMatchLockedOrThrow(request.getMatchId());
         requireAdminOrCreatorOfEventOf(match);
+        planOverageService.requireEventNotLocked(match.getEventId());
         validateEvent(match, request.getTeamId(), request.getPlayerId(), request.getEventType(),
                 request.getReplacedPlayerId(), null);
         MatchEventsEntity matchEvent = matchEventMapper.toEntity(request);

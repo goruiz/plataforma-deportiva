@@ -21,4 +21,6 @@ public class UserListItemResponse {
     /** When the account was suspended; null while it is active. */
     private LocalDateTime suspendedAt;
     private List<UserRoleResponse> roles;
+    /** True for an administrator beyond the plan's limit: they can look at everything but cannot change anything. */
+    private Boolean lockedByPlan = false;
 }

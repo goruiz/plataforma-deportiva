@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
 import com.platform.backend.modules.matches.application.iservices.IEventCompletionService;
@@ -55,6 +56,7 @@ public class MatchesService implements IMatchesService {
     private static final String AWAY_TEAM_FIELD = "awayTeamId";
     private static final String COURT_FIELD = "courtId";
 
+    private final IPlanOverageService planOverageService;
     private final IMatchRepository matchRepository;
     private final IMatchTimingService matchTimingService;
     private final IEventRepository eventRepository;
@@ -106,12 +108,15 @@ public class MatchesService implements IMatchesService {
                 .orElseGet(List::of);
     }
 
+    /** A player gets no match of an event the organization's plan no longer covers (the same refusal as the event itself). */
     private List<MatchResponse> matchesOfTheTeamsOf(PlayersEntity player) {
         Map<UUID, MatchesEntity> matchesById = new LinkedHashMap<>();
         teamMemberRepository.findAllActiveByPlayerId(player.getId()).forEach(membership ->
                 matchRepository.findAllActiveByTeamId(membership.getTeam().getId())
                         .forEach(match -> matchesById.putIfAbsent(match.getId(), match)));
+        Map<UUID, Boolean> lockedByEvent = new java.util.HashMap<>();
         return toResponses(matchesById.values().stream()
+                .filter(match -> !lockedByEvent.computeIfAbsent(match.getEventId(), planOverageService::isEventLocked))
                 .sorted(Comparator.comparing(MatchesEntity::getMatchDate, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList());
     }
@@ -123,6 +128,7 @@ public class MatchesService implements IMatchesService {
 
     @Override
     public MatchResponse create(CreateMatchRequest request) {
+        planOverageService.requireEventNotLocked(request.getEventId());
         requireAdminOrCreatorOfEvent(request.getEventId());
         validateReferencesAreVisible(request.getEventId(), request.getHomeTeamId(), request.getAwayTeamId(),
                 request.getCourtId(), true);

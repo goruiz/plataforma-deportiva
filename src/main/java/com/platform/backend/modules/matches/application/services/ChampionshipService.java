@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.domain.entities.EventFormatsEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.enums.ChampionshipPhase;
@@ -54,6 +55,7 @@ public class ChampionshipService implements IChampionshipService {
             Comparator.comparing(TeamsEventsEntity::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
                     .thenComparing(registration -> registration.getTeam().getId());
 
+    private final IPlanOverageService planOverageService;
     private final IEventRepository eventRepository;
     private final ITeamsEventsRepository teamsEventsRepository;
     private final IMatchRepository matchRepository;
@@ -72,6 +74,7 @@ public class ChampionshipService implements IChampionshipService {
     @Transactional
     public ChampionshipResponse drawGroups(UUID eventId) {
         EventsEntity event = findEventToManage(eventId);
+        planOverageService.requireTeamsWithinPlan(eventId);
         ChampionshipRules rules = requireRules(event);
         if (!rules.structure().phases().contains(ChampionshipPhase.GROUPS)) {
             throw new IllegalStateException(ChampionshipError.FORMAT_HAS_NO_GROUPS.name());
@@ -92,6 +95,7 @@ public class ChampionshipService implements IChampionshipService {
     @Transactional
     public ChampionshipResponse generateNext(UUID eventId) {
         EventsEntity event = findEventToManage(eventId);
+        planOverageService.requireTeamsWithinPlan(eventId);
         ChampionshipRules rules = requireRules(event);
         if (scheduleConfigRepository.findActiveByEventId(eventId).isEmpty()) {
             throw new IllegalStateException(ChampionshipError.SCHEDULE_CONFIG_REQUIRED.name());

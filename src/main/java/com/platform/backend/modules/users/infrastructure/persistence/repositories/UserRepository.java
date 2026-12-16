@@ -3,11 +3,16 @@ package com.platform.backend.modules.users.infrastructure.persistence.repositori
 import com.platform.backend.modules.users.domain.entities.UsersEntity;
 import com.platform.backend.modules.users.domain.filters.UserListFilter;
 import com.platform.backend.modules.users.domain.irepositories.IUserRepository;
+import com.platform.backend.modules.users.domain.models.UserOrganizationCount;
 import com.platform.backend.modules.users.infrastructure.persistence.jpa.UserSpecifications;
 import com.platform.backend.modules.users.infrastructure.persistence.jpa.UsersJpaRepository;
 import com.platform.backend.shared.domain.pagination.PageQuery;
 import com.platform.backend.shared.domain.pagination.PageResult;
 import com.platform.backend.shared.infraestructure.pagination.SpringPagination;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -15,6 +20,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,7 +31,10 @@ public class UserRepository implements IUserRepository {
     /** Same order as the index created for it in migration V8, so the first pages come straight from the index. */
     private static final Sort LIST_ORDER = Sort.by("firstName", "lastName", "email", "id");
 
+    private static final String ORGANIZATION_FIELD = "organizationId";
+
     private final UsersJpaRepository usersJpaRepository;
+    private final EntityManager entityManager;
 
     @Override
     public UsersEntity save(UsersEntity user) {
@@ -41,6 +50,20 @@ public class UserRepository implements IUserRepository {
     @Override
     public long countActive(UserListFilter filter) {
         return usersJpaRepository.count(UserSpecifications.matching(filter));
+    }
+
+    /** One grouped query over the same conditions as the list, so the cards and the page it opens always agree. */
+    @Override
+    public List<UserOrganizationCount> countActiveByOrganization(UserListFilter filter) {
+        CriteriaBuilder builder = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Object[]> query = builder.createQuery(Object[].class);
+        Root<UsersEntity> user = query.from(UsersEntity.class);
+        query.select(builder.array(user.get(ORGANIZATION_FIELD), builder.count(user)))
+                .where(UserSpecifications.matching(filter).toPredicate(user, query, builder))
+                .groupBy(user.get(ORGANIZATION_FIELD));
+        return entityManager.createQuery(query).getResultList().stream()
+                .map(row -> new UserOrganizationCount((UUID) row[0], (Long) row[1]))
+                .toList();
     }
 
     @Override

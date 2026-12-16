@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.irepositories.IEventRepository;
 import com.platform.backend.modules.matches.application.mappers.MatchEventMapper;
@@ -55,6 +56,7 @@ class MatchEventsServiceTest {
 
     private static final UUID CALLER_ID = UUID.randomUUID();
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IMatchEventRepository matchEventRepository;
     @Mock private IMatchRepository matchRepository;
     @Mock private IEventRepository eventRepository;

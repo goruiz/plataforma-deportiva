@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.courts.domain.entities.CourtsEntity;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
@@ -54,6 +55,7 @@ public class EventScheduleConfigService implements IEventScheduleConfigService {
     private static final Comparator<CourtsEntity> COURT_ORDER =
             Comparator.comparing(CourtsEntity::getName, String.CASE_INSENSITIVE_ORDER).thenComparing(CourtsEntity::getId);
 
+    private final IPlanOverageService planOverageService;
     private final IEventScheduleConfigRepository configRepository;
     private final IEventRepository eventRepository;
     private final ITeamsEventsRepository teamsEventsRepository;
@@ -121,6 +123,7 @@ public class EventScheduleConfigService implements IEventScheduleConfigService {
         EventsEntity event = eventRepository.findActiveById(eventId)
                 .orElseThrow(() -> new EntityNotFoundException("Event not found: " + eventId));
         CreatorAccess.requireAdminOrCreator(event.getCreatedBy());
+        planOverageService.requireTeamsWithinPlan(eventId);
 
         EventScheduleConfigEntity config = configRepository.findActiveByEventId(eventId)
                 .orElseThrow(() -> new EntityNotFoundException("Schedule config not found. Save a config first."));

@@ -2,11 +2,13 @@ package com.platform.backend.modules.users.domain.irepositories;
 
 import com.platform.backend.modules.users.domain.entities.UsersEntity;
 import com.platform.backend.modules.users.domain.filters.UserListFilter;
+import com.platform.backend.modules.users.domain.models.UserOrganizationCount;
 import com.platform.backend.shared.domain.pagination.PageQuery;
 import com.platform.backend.shared.domain.pagination.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +21,9 @@ public interface IUserRepository {
 
     /** How many active accounts match the filter. */
     long countActive(UserListFilter filter);
+
+    /** How many active accounts match the filter in each organization (the accounts of no organization are one more line). */
+    List<UserOrganizationCount> countActiveByOrganization(UserListFilter filter);
 
     /** How many active accounts of the organization hold the role (the plan limits its administrators). */
     long countActiveWithRoleInOrganization(UUID organizationId, UUID roleId);

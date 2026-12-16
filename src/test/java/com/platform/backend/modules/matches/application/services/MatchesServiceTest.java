@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.courts.domain.entities.CourtsEntity;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
@@ -61,6 +62,7 @@ class MatchesServiceTest {
     // 75 minutes: a 60-minute match with a 15-minute break, the slot the calendar generator reserves.
     private static final int SLOT_MINUTES = 75;
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IMatchRepository matchRepository;
     @Mock private IMatchTimingService matchTimingService;
     @Mock private IEventRepository eventRepository;
@@ -688,6 +690,24 @@ class MatchesServiceTest {
         when(matchRepository.findAllActiveByTeamId(second.getId())).thenReturn(List.of(sooner));
 
         assertThat(matchesService.getMine()).extracting(MatchResponse::getId).containsExactly(sooner.getId(), later.getId());
+    }
+
+    @Test
+    void getMine_whenTheEventOfAMatchIsLockedByThePlan_thenThatMatchIsLeftOut() {
+        TenantTestSupport.actAsMobileAccount(MOBILE_ACCOUNT_ID, "juan@email.com");
+        TeamsEntity team = new TeamsEntity();
+        team.setId(UUID.randomUUID());
+        PlayersEntity player = new PlayersEntity();
+        player.setId(UUID.randomUUID());
+        when(playerRepository.findByEmail("juan@email.com")).thenReturn(Optional.of(player));
+        when(teamMemberRepository.findAllActiveByPlayerId(player.getId())).thenReturn(List.of(TeamMembersEntity.of(player, team)));
+        MatchesEntity available = match(LocalDateTime.now().plusDays(2), "SCHEDULED");
+        MatchesEntity ofLockedEvent = match(LocalDateTime.now().plusDays(1), "SCHEDULED");
+        when(matchRepository.findAllActiveByTeamId(team.getId())).thenReturn(List.of(available, ofLockedEvent));
+        when(planOverageService.isEventLocked(available.getEventId())).thenReturn(false);
+        when(planOverageService.isEventLocked(ofLockedEvent.getEventId())).thenReturn(true);
+
+        assertThat(matchesService.getMine()).extracting(MatchResponse::getId).containsExactly(available.getId());
     }
 
     @Test

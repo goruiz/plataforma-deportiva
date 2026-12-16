@@ -3,6 +3,7 @@ package com.platform.backend.modules.users.infrastructure.persistence.jpa;
 import com.platform.backend.modules.users.domain.entities.UsersEntity;
 import com.platform.backend.modules.users.domain.entities.UsersRolesEntity;
 import com.platform.backend.modules.users.domain.filters.UserListFilter;
+import com.platform.backend.modules.users.domain.filters.UserOrganizationFilter;
 import jakarta.persistence.criteria.AbstractQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
@@ -29,6 +30,7 @@ public final class UserSpecifications {
      */
     private static final String SEARCH_TEXT_FUNCTION = "users_search_text";
     private static final char LIKE_ESCAPE = '\\';
+    private static final String ORGANIZATION_FIELD = "organizationId";
 
     private UserSpecifications() {}
 
@@ -46,8 +48,16 @@ public final class UserSpecifications {
                 conditions.add(builder.not(builder.exists(roleAssignment(user, query, builder, filter.withoutAnyRoleIds()))));
             }
             conditions.addAll(containsEveryTerm(user, builder, filter.searchTerms()));
+            conditions.addAll(inOrganization(user, builder, filter.organization()));
             return builder.and(conditions.toArray(Predicate[]::new));
         };
+    }
+
+    private static List<Predicate> inOrganization(Root<UsersEntity> user, CriteriaBuilder builder, UserOrganizationFilter organization) {
+        if (organization.organizationId() != null) {
+            return List.of(builder.equal(user.get(ORGANIZATION_FIELD), organization.organizationId()));
+        }
+        return organization.withoutOrganization() ? List.of(builder.isNull(user.get(ORGANIZATION_FIELD))) : List.of();
     }
 
     /** Active assignments of the account to any of the roles (the inside of an EXISTS). */

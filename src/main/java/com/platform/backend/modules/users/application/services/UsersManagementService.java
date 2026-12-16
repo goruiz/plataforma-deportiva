@@ -1,5 +1,6 @@
 package com.platform.backend.modules.users.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.organizations.domain.irepositories.IOrganizationRepository;
 import com.platform.backend.modules.users.application.iservices.IUsersManagementService;
 import com.platform.backend.modules.users.application.mappers.UserMapper;
@@ -7,6 +8,7 @@ import com.platform.backend.modules.users.domain.entities.RolesEntity;
 import com.platform.backend.modules.users.domain.entities.UsersEntity;
 import com.platform.backend.modules.users.domain.enums.UserSection;
 import com.platform.backend.modules.users.domain.filters.UserListFilter;
+import com.platform.backend.modules.users.domain.filters.UserOrganizationFilter;
 import com.platform.backend.modules.users.domain.irepositories.IEmailVerificationTokenRepository;
 import com.platform.backend.modules.users.domain.irepositories.IPasswordResetTokenRepository;
 import com.platform.backend.modules.users.domain.irepositories.IUserRepository;
@@ -16,6 +18,7 @@ import com.platform.backend.modules.users.presentation.requests.CreateUserReques
 import com.platform.backend.modules.users.presentation.requests.UpdateUserRequest.UpdateUserRequest;
 import com.platform.backend.modules.users.presentation.responses.UserCountsResponse.UserCountsResponse;
 import com.platform.backend.modules.users.presentation.responses.UserListItemResponse.UserListItemResponse;
+import com.platform.backend.modules.users.presentation.responses.UserOrganizationCountResponse.UserOrganizationCountResponse;
 import com.platform.backend.modules.users.presentation.responses.UserResponse.UserResponse;
 import com.platform.backend.shared.domain.pagination.PageQuery;
 import com.platform.backend.shared.domain.pagination.PageResult;
@@ -39,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -55,6 +59,7 @@ public class UsersManagementService implements IUsersManagementService {
     private final PasswordEncoder passwordEncoder;
     private final TemporaryPasswordGenerator temporaryPasswordGenerator;
     private final EmailService emailService;
+    private final IPlanOverageService planOverageService;
 
     @Value("${app.security.admin-role-id:}")
     private String adminRoleId;
@@ -62,11 +67,23 @@ public class UsersManagementService implements IUsersManagementService {
     /** Only the page asked for is read, and the roles of its accounts in one more query (never one per account). */
     @Override
     @Transactional(readOnly = true)
-    public PageResponse<UserListItemResponse> getUsers(UserSection section, PageQuery pageQuery, List<String> searchTerms) {
+    public PageResponse<UserListItemResponse> getUsers(UserSection section, PageQuery pageQuery, List<String> searchTerms,
+                                                       UserOrganizationFilter organization) {
         PageResult<UsersEntity> page = listFilterOf(section, searchTerms)
+                .map(filter -> filter.inOrganization(organization))
                 .map(filter -> userRepository.findActivePage(filter, pageQuery))
                 .orElseGet(() -> PageResult.empty(pageQuery));
-        return PageResponse.from(withRoles(page));
+        return PageResponse.from(withRoles(page, section));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserOrganizationCountResponse> countUsersByOrganization(UserSection section, List<String> searchTerms) {
+        return listFilterOf(section, searchTerms)
+                .map(userRepository::countActiveByOrganization)
+                .orElseGet(List::of).stream()
+                .map(count -> new UserOrganizationCountResponse(count.organizationId(), count.accounts()))
+                .toList();
     }
 
     /**
@@ -239,16 +256,27 @@ public class UsersManagementService implements IUsersManagementService {
     }
 
     /** The accounts of the page with their roles, read for all of them at once. */
-    private PageResult<UserListItemResponse> withRoles(PageResult<UsersEntity> page) {
+    private PageResult<UserListItemResponse> withRoles(PageResult<UsersEntity> page, UserSection section) {
         List<UUID> userIds = page.content().stream().map(UsersEntity::getId).toList();
         Map<UUID, List<RolesEntity>> rolesByUserId = usersRolesRepository.findActiveRolesByUserIds(userIds);
+        Set<UUID> lockedAdministrators = lockedAdministratorsOf(page, section);
         return page.map(user -> {
             UserListItemResponse item = userMapper.toUserListItemResponse(user);
+            item.setLockedByPlan(lockedAdministrators.contains(user.getId()));
             item.setRoles(rolesByUserId.getOrDefault(user.getId(), List.of()).stream()
                     .map(userMapper::toUserRoleResponse)
                     .toList());
             return item;
         });
+    }
+
+    /** The administrators of the page beyond the plan of their organization; only that section has any. */
+    private Set<UUID> lockedAdministratorsOf(PageResult<UsersEntity> page, UserSection section) {
+        if (section != UserSection.ADMINS) {
+            return Set.of();
+        }
+        return planOverageService.lockedAdministratorIdsOf(
+                page.content().stream().map(UsersEntity::getOrganizationId).toList());
     }
 
     private Optional<UUID> configuredAdministratorRoleId() {

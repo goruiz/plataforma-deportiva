@@ -1,5 +1,6 @@
 package com.platform.backend.modules.teams.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.domain.entities.CategoriesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsCategoriesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TeamsEventsServiceTest {
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private ITeamsEventsRepository teamsEventsRepository;
     @Mock private ITeamRepository teamRepository;
     @Mock private IEventRepository eventRepository;

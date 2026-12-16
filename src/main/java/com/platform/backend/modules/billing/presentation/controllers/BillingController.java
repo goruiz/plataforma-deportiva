@@ -3,7 +3,7 @@ package com.platform.backend.modules.billing.presentation.controllers;
 import com.platform.backend.modules.billing.application.iservices.IBillingOwnerService;
 import com.platform.backend.modules.billing.application.iservices.IBillingPaymentsService;
 import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
-import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
+import com.platform.backend.modules.billing.application.iservices.IMyPlanService;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.presentation.requests.UpdatePlanRequest.UpdatePlanRequest;
 import com.platform.backend.modules.billing.presentation.responses.PlanOfferResponse.PlanOfferResponse;
@@ -51,7 +51,7 @@ public class BillingController {
     private static final String STATUS_FIELD = "status";
     private static final String TIER_FIELD = "tier";
 
-    private final ISubscriptionService subscriptionService;
+    private final IMyPlanService myPlanService;
     private final IPlanCatalogService planCatalogService;
     private final IBillingPaymentsService paymentsService;
     private final IBillingOwnerService ownerService;
@@ -62,7 +62,7 @@ public class BillingController {
     @PreAuthorize(AccessRules.ADMIN_ONLY)
     @GetMapping("/me")
     public ResponseEntity<ApiResponse<MySubscriptionResponse>> getMine() {
-        return ResponseEntity.ok(ApiResponse.ok(subscriptionService.getMine()));
+        return ResponseEntity.ok(ApiResponse.ok(myPlanService.getMine()));
     }
 
     /** What each plan includes and costs, for the «plans» section of the panel (the numbers are configuration, not text). */

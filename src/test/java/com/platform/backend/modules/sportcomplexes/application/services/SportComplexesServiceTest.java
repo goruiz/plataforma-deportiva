@@ -1,5 +1,6 @@
 package com.platform.backend.modules.sportcomplexes.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.sportcomplexes.application.mappers.SportComplexMapper;
 import com.platform.backend.modules.sportcomplexes.domain.entities.SportComplexesEntity;
@@ -33,6 +34,7 @@ class SportComplexesServiceTest {
     private static final double LATITUDE = -0.1807;
     private static final double LONGITUDE = -78.4678;
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private ISportComplexRepository sportComplexRepository;
     @Mock private ICourtRepository courtRepository;
     @Mock private SportComplexMapper sportComplexMapper;

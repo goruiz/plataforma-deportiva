@@ -61,7 +61,8 @@ public class SubscriptionService implements ISubscriptionService {
                 subscription.getPaidUntil(), access.coveredUntil(), access.graceEndsAt(),
                 daysLeft(access.coveredUntil(), now), limitEntries(limits),
                 limits.capabilities().stream().sorted().toList(), priceOf(access.plan()),
-                StringUtils.hasText(properties.paymentInstructions()) ? properties.paymentInstructions().trim() : null);
+                StringUtils.hasText(properties.paymentInstructions()) ? properties.paymentInstructions().trim() : null,
+                List.of(), false);
     }
 
     private List<PlanLimitEntryResponse> limitEntries(PlanLimits limits) {

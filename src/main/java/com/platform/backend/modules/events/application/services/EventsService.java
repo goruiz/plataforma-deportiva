@@ -7,6 +7,7 @@ import com.platform.backend.modules.events.domain.entities.EventTypesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.entities.EventsSportComplexesEntity;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.events.domain.enums.EventFormatStructure;
 import com.platform.backend.modules.events.domain.enums.EventStatus;
@@ -60,6 +61,7 @@ public class EventsService implements IEventsService {
     private final IEventsSportComplexesRepository eventsSportComplexesRepository;
     private final ISportComplexRepository sportComplexRepository;
     private final IPlanLimitsService planLimitsService;
+    private final IPlanOverageService planOverageService;
     private final EventMapper eventMapper;
 
     /**
@@ -83,6 +85,7 @@ public class EventsService implements IEventsService {
         }
         PageResult<EventResponse> page = eventRepository.findActivePage(filter, pageQuery).map(eventMapper::toResponse);
         attachSportComplexIds(page.content());
+        flagLockedByPlan(page.content());
         return page;
     }
 
@@ -125,6 +128,7 @@ public class EventsService implements IEventsService {
                 .orElseThrow(() -> new EntityNotFoundException("Event not found with id: " + id));
         CreatorAccess.requireAdminOrCreator(event.getCreatedBy());
         requireKnownStatusIfSent(request.getStatus());
+        requireRoomWhenReopening(event, request.getStatus());
         eventMapper.updateEntity(event, request);
         requireTeamLimitsInOrder(event.getMinTeams(), event.getMaxTeams());
         if (request.getIdEventType() != null) {
@@ -206,8 +210,26 @@ public class EventsService implements IEventsService {
      */
     private void requireRoomInPlan(EventsEntity event) {
         EventStatus status = EventStatus.parse(event.getStatus()).orElse(EventStatus.UPCOMING);
+        if (!status.isClosed()) {
+            requireRoomForOngoingEvent();
+        }
+    }
+
+    /**
+     * A finished or cancelled event does not use the plan, so bringing one back to upcoming or active is the same as
+     * creating one: it needs room. Checked before the update is applied, or the count would already include it.
+     */
+    private void requireRoomWhenReopening(EventsEntity event, String requestedStatus) {
+        boolean wasClosed = EventStatus.parse(event.getStatus()).map(EventStatus::isClosed).orElse(false);
+        boolean willBeOngoing = EventStatus.parse(requestedStatus).map(status -> !status.isClosed()).orElse(false);
+        if (wasClosed && willBeOngoing) {
+            requireRoomForOngoingEvent();
+        }
+    }
+
+    private void requireRoomForOngoingEvent() {
         UUID organizationId = organizationOfCaller();
-        if (status.isClosed() || organizationId == null) {
+        if (organizationId == null) {
             return;
         }
         planLimitsService.requireCanCreateEvent(organizationId,
@@ -308,7 +330,15 @@ public class EventsService implements IEventsService {
     private List<EventResponse> toResponses(List<EventsEntity> events) {
         List<EventResponse> responses = events.stream().map(eventMapper::toResponse).toList();
         attachSportComplexIds(responses);
+        flagLockedByPlan(responses);
         return responses;
+    }
+
+    /** The events the plan of their organization no longer covers; one lookup per organization, not per event. */
+    private void flagLockedByPlan(List<EventResponse> responses) {
+        Set<UUID> locked = planOverageService.lockedEventIdsOf(
+                responses.stream().map(EventResponse::getOrganizationId).toList());
+        responses.forEach(response -> response.setLockedByPlan(locked.contains(response.getId())));
     }
 
     /** One query for the whole list, not one per event. */

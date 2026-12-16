@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.platform.backend.modules.users.application.iservices.IUsersManagementService;
 import com.platform.backend.modules.users.domain.enums.UserSection;
+import com.platform.backend.modules.users.domain.filters.UserOrganizationFilter;
+import com.platform.backend.modules.users.presentation.responses.UserOrganizationCountResponse.UserOrganizationCountResponse;
 import com.platform.backend.modules.users.presentation.responses.UserCountsResponse.UserCountsResponse;
 import com.platform.backend.modules.users.presentation.responses.UserListItemResponse.UserListItemResponse;
 import com.platform.backend.shared.domain.pagination.PageQuery;
@@ -70,7 +72,7 @@ class UsersManagementControllerTest {
     @Test
     void getAdminUsers_whenTheWholeQueryStringIsSent_thenThePageSizeAndWordsReachTheService() throws Exception {
         PageQuery query = new PageQuery(2, 10);
-        when(usersManagementService.getUsers(UserSection.ADMINS, query, List.of("ana", "perez")))
+        when(usersManagementService.getUsers(UserSection.ADMINS, query, List.of("ana", "perez"), UserOrganizationFilter.ANY))
                 .thenReturn(aPageWithOneAccount(query, 41));
 
         mockMvc.perform(get("/users/admins").param("page", "2").param("size", "10").param("search", "  Ana PEREZ "))
@@ -84,15 +86,68 @@ class UsersManagementControllerTest {
     @Test
     void listings_whenNoParametersAreSent_thenTheyAskForTheFirstPageOfTheDefaultSizeWithoutSearch() throws Exception {
         PageQuery firstPage = new PageQuery(0, DEFAULT_SIZE);
-        when(usersManagementService.getUsers(any(), any(), any())).thenReturn(aPageWithOneAccount(firstPage, 1));
+        when(usersManagementService.getUsers(any(), any(), any(), any())).thenReturn(aPageWithOneAccount(firstPage, 1));
 
         mockMvc.perform(get("/users")).andExpect(status().isOk());
         mockMvc.perform(get("/users/owners")).andExpect(status().isOk());
         mockMvc.perform(get("/users/regular")).andExpect(status().isOk());
 
-        verify(usersManagementService).getUsers(UserSection.ALL, firstPage, List.of());
-        verify(usersManagementService).getUsers(UserSection.OWNERS, firstPage, List.of());
-        verify(usersManagementService).getUsers(UserSection.APP_USERS, firstPage, List.of());
+        verify(usersManagementService).getUsers(UserSection.ALL, firstPage, List.of(), UserOrganizationFilter.ANY);
+        verify(usersManagementService).getUsers(UserSection.OWNERS, firstPage, List.of(), UserOrganizationFilter.ANY);
+        verify(usersManagementService).getUsers(UserSection.APP_USERS, firstPage, List.of(), UserOrganizationFilter.ANY);
+    }
+
+    @Test
+    void listings_whenAnOrganizationIdIsSent_thenThePageIsNarrowedToIt() throws Exception {
+        UUID organizationId = UUID.randomUUID();
+        PageQuery firstPage = new PageQuery(0, DEFAULT_SIZE);
+        when(usersManagementService.getUsers(any(), any(), any(), any())).thenReturn(aPageWithOneAccount(firstPage, 1));
+
+        mockMvc.perform(get("/users/regular").param("organization", organizationId.toString())).andExpect(status().isOk());
+
+        verify(usersManagementService).getUsers(UserSection.APP_USERS, firstPage, List.of(), UserOrganizationFilter.of(organizationId));
+    }
+
+    @Test
+    void listings_whenPlatformIsSent_thenOnlyTheAccountsWithoutOrganizationAreAsked() throws Exception {
+        PageQuery firstPage = new PageQuery(0, DEFAULT_SIZE);
+        when(usersManagementService.getUsers(any(), any(), any(), any())).thenReturn(aPageWithOneAccount(firstPage, 1));
+
+        mockMvc.perform(get("/users/admins").param("organization", "platform")).andExpect(status().isOk());
+
+        verify(usersManagementService).getUsers(UserSection.ADMINS, firstPage, List.of(), UserOrganizationFilter.PLATFORM);
+    }
+
+    @Test
+    void listings_whenTheOrganizationIsNeitherAnIdNorPlatform_thenItIsA400OnTheOrganizationField() throws Exception {
+        mockMvc.perform(get("/users/admins").param("organization", "not-an-id"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.organization").value("INVALID_ORGANIZATION"));
+
+        verifyNoInteractions(usersManagementService);
+    }
+
+    @Test
+    void organizationCounts_whenAsked_thenEachSectionAnswersItsOwnLinesForTheSameWords() throws Exception {
+        UUID organizationId = UUID.randomUUID();
+        when(usersManagementService.countUsersByOrganization(UserSection.ADMINS, List.of("ana")))
+                .thenReturn(List.of(new UserOrganizationCountResponse(organizationId, 3), new UserOrganizationCountResponse(null, 1)));
+
+        mockMvc.perform(get("/users/admins/organization-counts").param("search", "ANA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].organizationId").value(organizationId.toString()))
+                .andExpect(jsonPath("$.data[0].accounts").value(3))
+                .andExpect(jsonPath("$.data[1].organizationId").isEmpty())
+                .andExpect(jsonPath("$.data[1].accounts").value(1));
+    }
+
+    @Test
+    void organizationCounts_whenAskedForTheAppUsers_thenTheAppUsersSectionIsRead() throws Exception {
+        when(usersManagementService.countUsersByOrganization(UserSection.APP_USERS, List.of())).thenReturn(List.of());
+
+        mockMvc.perform(get("/users/regular/organization-counts")).andExpect(status().isOk());
+
+        verify(usersManagementService).countUsersByOrganization(UserSection.APP_USERS, List.of());
     }
 
     @Test

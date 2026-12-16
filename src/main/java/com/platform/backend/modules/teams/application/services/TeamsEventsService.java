@@ -1,5 +1,6 @@
 package com.platform.backend.modules.teams.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.events.domain.entities.EventsCategoriesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -36,6 +38,7 @@ public class TeamsEventsService implements ITeamsEventsService {
     private static final String TEAM_FIELD = "teamId";
     private static final String EVENT_FIELD = "eventId";
 
+    private final IPlanOverageService planOverageService;
     private final ITeamsEventsRepository teamsEventsRepository;
     private final ITeamRepository teamRepository;
     private final IEventRepository eventRepository;
@@ -54,9 +57,11 @@ public class TeamsEventsService implements ITeamsEventsService {
 
     @Override
     public List<TeamsEventsResponse> getByEventId(UUID eventId) {
+        Set<UUID> lockedRegistrations = planOverageService.lockedRegistrationIds(eventId);
         return teamsEventsRepository.findAllActiveByEventId(eventId)
                 .stream()
                 .map(teamsEventsMapper::toResponse)
+                .peek(response -> response.setLockedByPlan(lockedRegistrations.contains(response.getId())))
                 .toList();
     }
 
@@ -74,6 +79,7 @@ public class TeamsEventsService implements ITeamsEventsService {
      */
     @Override
     public TeamsEventsResponse create(CreateTeamsEventsRequest request) {
+        planOverageService.requireEventNotLocked(request.getEventId());
         TeamsEntity team = teamRepository.findActiveById(request.getTeamId())
                 .orElseThrow(() -> new EntityNotFoundException("Team not found with id: " + request.getTeamId()));
         EventsEntity event = eventRepository.findActiveById(request.getEventId())

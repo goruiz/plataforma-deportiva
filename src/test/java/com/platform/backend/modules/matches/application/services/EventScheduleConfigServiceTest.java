@@ -1,5 +1,6 @@
 package com.platform.backend.modules.matches.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.courts.domain.entities.CourtsEntity;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
@@ -71,6 +72,7 @@ class EventScheduleConfigServiceTest {
     private static final UUID ORGANIZATION_ID = UUID.randomUUID();
     private static final LocalDate FIRST_SATURDAY = EVENT_START.with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IEventScheduleConfigRepository configRepository;
     @Mock private IEventRepository eventRepository;
     @Mock private ITeamsEventsRepository teamsEventsRepository;

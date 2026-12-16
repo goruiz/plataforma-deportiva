@@ -1,5 +1,6 @@
 package com.platform.backend.modules.users.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.organizations.domain.entities.OrganizationsEntity;
 import com.platform.backend.modules.organizations.domain.irepositories.IOrganizationRepository;
 import com.platform.backend.modules.users.application.mappers.UserMapper;
@@ -7,6 +8,9 @@ import com.platform.backend.modules.users.domain.entities.RolesEntity;
 import com.platform.backend.modules.users.domain.entities.UsersEntity;
 import com.platform.backend.modules.users.domain.enums.UserSection;
 import com.platform.backend.modules.users.domain.filters.UserListFilter;
+import com.platform.backend.modules.users.domain.filters.UserOrganizationFilter;
+import com.platform.backend.modules.users.domain.models.UserOrganizationCount;
+import com.platform.backend.modules.users.presentation.responses.UserOrganizationCountResponse.UserOrganizationCountResponse;
 import com.platform.backend.modules.users.domain.irepositories.IEmailVerificationTokenRepository;
 import com.platform.backend.modules.users.domain.irepositories.IPasswordResetTokenRepository;
 import com.platform.backend.modules.users.domain.irepositories.IUserRepository;
@@ -62,6 +66,7 @@ class UsersManagementServiceTest {
     private static final String TEMPORARY_PASSWORD = "Temp1234Abcd";
     private static final String ENCODED_PASSWORD = "encoded_temporary_password";
 
+    @Mock private IPlanOverageService planOverageService;
     @Mock private IUserRepository userRepository;
     @Mock private IUsersRolesRepository usersRolesRepository;
     @Mock private IPasswordResetTokenRepository passwordResetTokenRepository;
@@ -406,7 +411,7 @@ class UsersManagementServiceTest {
         when(platformOwnerRole.id()).thenReturn(Optional.of(OWNER_ROLE_ID));
         ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
 
-        usersManagementService.getUsers(UserSection.ADMINS, FIRST_PAGE, List.of("ana"));
+        usersManagementService.getUsers(UserSection.ADMINS, FIRST_PAGE, List.of("ana"), UserOrganizationFilter.ANY);
 
         assertThat(filter.getValue().withAnyRoleIds()).containsExactly(ADMIN_ROLE_ID);
         assertThat(filter.getValue().withoutAnyRoleIds()).containsExactly(OWNER_ROLE_ID);
@@ -419,7 +424,7 @@ class UsersManagementServiceTest {
         when(platformOwnerRole.id()).thenReturn(Optional.of(OWNER_ROLE_ID));
         ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
 
-        usersManagementService.getUsers(UserSection.OWNERS, FIRST_PAGE, NO_SEARCH);
+        usersManagementService.getUsers(UserSection.OWNERS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.ANY);
 
         assertThat(filter.getValue().withAnyRoleIds()).containsExactly(OWNER_ROLE_ID);
         assertThat(filter.getValue().withoutAnyRoleIds()).isEmpty();
@@ -431,7 +436,7 @@ class UsersManagementServiceTest {
         when(platformOwnerRole.id()).thenReturn(Optional.of(OWNER_ROLE_ID));
         ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
 
-        usersManagementService.getUsers(UserSection.APP_USERS, FIRST_PAGE, NO_SEARCH);
+        usersManagementService.getUsers(UserSection.APP_USERS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.ANY);
 
         assertThat(filter.getValue().withAnyRoleIds()).isEmpty();
         assertThat(filter.getValue().withoutAnyRoleIds()).containsExactlyInAnyOrder(ADMIN_ROLE_ID, OWNER_ROLE_ID);
@@ -443,10 +448,58 @@ class UsersManagementServiceTest {
         when(platformOwnerRole.id()).thenReturn(Optional.empty());
         ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
 
-        usersManagementService.getUsers(UserSection.APP_USERS, FIRST_PAGE, NO_SEARCH);
+        usersManagementService.getUsers(UserSection.APP_USERS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.ANY);
 
         assertThat(filter.getValue().withAnyRoleIds()).isEmpty();
         assertThat(filter.getValue().withoutAnyRoleIds()).isEmpty();
+    }
+
+    @Test
+    void getUsers_whenAnOrganizationIsChosen_thenThePageIsNarrowedToIt() {
+        configureAdminRoleId(ADMIN_ROLE_ID.toString());
+        ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
+        UUID organizationId = UUID.randomUUID();
+
+        usersManagementService.getUsers(UserSection.APP_USERS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.of(organizationId));
+
+        assertThat(filter.getValue().organization().organizationId()).isEqualTo(organizationId);
+        assertThat(filter.getValue().organization().withoutOrganization()).isFalse();
+    }
+
+    @Test
+    void getUsers_whenThePlatformIsChosen_thenOnlyTheAccountsWithoutOrganizationAreAsked() {
+        configureAdminRoleId(ADMIN_ROLE_ID.toString());
+        ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
+
+        usersManagementService.getUsers(UserSection.ADMINS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.PLATFORM);
+
+        assertThat(filter.getValue().organization().withoutOrganization()).isTrue();
+    }
+
+    @Test
+    void countUsersByOrganization_whenCountingTheAdministrators_thenTheSectionRolesAndTheSearchAreKept() {
+        configureAdminRoleId(ADMIN_ROLE_ID.toString());
+        when(platformOwnerRole.id()).thenReturn(Optional.of(OWNER_ROLE_ID));
+        UUID organizationId = UUID.randomUUID();
+        ArgumentCaptor<UserListFilter> filter = ArgumentCaptor.forClass(UserListFilter.class);
+        when(userRepository.countActiveByOrganization(filter.capture()))
+                .thenReturn(List.of(new UserOrganizationCount(organizationId, 4), new UserOrganizationCount(null, 1)));
+
+        List<UserOrganizationCountResponse> counts = usersManagementService.countUsersByOrganization(UserSection.ADMINS, List.of("ana"));
+
+        assertThat(filter.getValue().withAnyRoleIds()).containsExactly(ADMIN_ROLE_ID);
+        assertThat(filter.getValue().withoutAnyRoleIds()).containsExactly(OWNER_ROLE_ID);
+        assertThat(filter.getValue().searchTerms()).containsExactly("ana");
+        assertThat(counts).extracting(UserOrganizationCountResponse::getOrganizationId, UserOrganizationCountResponse::getAccounts)
+                .containsExactly(org.assertj.core.api.Assertions.tuple(organizationId, 4L),
+                        org.assertj.core.api.Assertions.tuple(null, 1L));
+    }
+
+    @Test
+    void countUsersByOrganization_whenTheSectionHasNoConfiguredRole_thenThereAreNoLines() {
+        configureAdminRoleId("");
+
+        assertThat(usersManagementService.countUsersByOrganization(UserSection.ADMINS, NO_SEARCH)).isEmpty();
     }
 
     @Test
@@ -454,7 +507,7 @@ class UsersManagementServiceTest {
         configureAdminRoleId(ADMIN_ROLE_ID.toString());
         ArgumentCaptor<UserListFilter> filter = captureFilterOfPageQuery();
 
-        usersManagementService.getUsers(UserSection.ALL, FIRST_PAGE, NO_SEARCH);
+        usersManagementService.getUsers(UserSection.ALL, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.ANY);
 
         assertThat(filter.getValue().withAnyRoleIds()).isEmpty();
         assertThat(filter.getValue().withoutAnyRoleIds()).isEmpty();
@@ -465,8 +518,8 @@ class UsersManagementServiceTest {
         configureAdminRoleId("");
         when(platformOwnerRole.id()).thenReturn(Optional.empty());
 
-        PageResponse<UserListItemResponse> owners = usersManagementService.getUsers(UserSection.OWNERS, FIRST_PAGE, NO_SEARCH);
-        PageResponse<UserListItemResponse> administrators = usersManagementService.getUsers(UserSection.ADMINS, FIRST_PAGE, NO_SEARCH);
+        PageResponse<UserListItemResponse> owners = usersManagementService.getUsers(UserSection.OWNERS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.ANY);
+        PageResponse<UserListItemResponse> administrators = usersManagementService.getUsers(UserSection.ADMINS, FIRST_PAGE, NO_SEARCH, UserOrganizationFilter.ANY);
 
         assertThat(owners.getContent()).isEmpty();
         assertThat(owners.getTotalElements()).isZero();
@@ -498,7 +551,7 @@ class UsersManagementServiceTest {
             return role;
         });
 
-        PageResponse<UserListItemResponse> page = usersManagementService.getUsers(UserSection.ADMINS, secondPage, NO_SEARCH);
+        PageResponse<UserListItemResponse> page = usersManagementService.getUsers(UserSection.ADMINS, secondPage, NO_SEARCH, UserOrganizationFilter.ANY);
 
         assertThat(page.getPage()).isEqualTo(1);
         assertThat(page.getSize()).isEqualTo(2);

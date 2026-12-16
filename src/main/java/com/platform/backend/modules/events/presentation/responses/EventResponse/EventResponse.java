@@ -39,6 +39,11 @@ public class EventResponse {
      * the mobile app lists), and an event of another organization that a player sees because it is public shows none.
      */
     private List<UUID> sportComplexIds;
+    /**
+     * True when the organization's plan no longer covers the event (over its limit of active events, or a format the plan
+     * does not include): it is kept as it is and nobody can reach it, a player included, until the plan covers it again.
+     */
+    private Boolean lockedByPlan = false;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }
