@@ -3,8 +3,9 @@ package com.platform.backend.modules.billing.application.services;
 import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.billing.application.iservices.ISubscriptionService;
+import com.platform.backend.modules.billing.domain.enums.PlanCapability;
+import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
-import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,18 +30,18 @@ public class PlanLimitsService implements IPlanLimitsService {
     }
 
     @Override
-    public void requireCanCreateEvent(UUID organizationId, LongSupplier activeEvents) {
+    public void requireRoomFor(UUID organizationId, PlanFeature feature, LongSupplier alreadyUsed) {
         PlanLimits limits = limitsOf(organizationId);
-        if (limits.maxActiveEvents() != null && !limits.allowsActiveEvents(activeEvents.getAsLong())) {
-            throw new IllegalStateException(BillingError.PLAN_EVENT_LIMIT_REACHED.name());
+        // The count is only taken when the plan has a limit, so an unlimited plan never pays for it.
+        if (limits.limitOf(feature) != null && !limits.allows(feature, alreadyUsed.getAsLong())) {
+            throw new IllegalStateException(feature.refusal().name());
         }
     }
 
     @Override
-    public void requireCanEnrollTeam(UUID organizationId, LongSupplier teamsInEvent) {
-        PlanLimits limits = limitsOf(organizationId);
-        if (limits.maxTeamsPerEvent() != null && !limits.allowsTeamsInEvent(teamsInEvent.getAsLong())) {
-            throw new IllegalStateException(BillingError.PLAN_TEAM_LIMIT_REACHED.name());
+    public void requireCapability(UUID organizationId, PlanCapability capability) {
+        if (!limitsOf(organizationId).includes(capability)) {
+            throw new IllegalStateException(capability.refusal().name());
         }
     }
 }

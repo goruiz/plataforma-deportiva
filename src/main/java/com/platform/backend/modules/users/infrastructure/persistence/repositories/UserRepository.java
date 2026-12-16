@@ -44,6 +44,11 @@ public class UserRepository implements IUserRepository {
     }
 
     @Override
+    public long countActiveWithRoleInOrganization(UUID organizationId, UUID roleId) {
+        return usersJpaRepository.countActiveWithRoleInOrganization(organizationId, roleId);
+    }
+
+    @Override
     public Optional<UsersEntity> findById(UUID id) {
         return usersJpaRepository.findById(id);
     }

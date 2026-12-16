@@ -2,6 +2,7 @@ package com.platform.backend.modules.billing.application.services;
 
 import com.platform.backend.modules.billing.application.iservices.IPlanCatalogService;
 import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
+import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
@@ -23,18 +24,22 @@ import org.springframework.util.StringUtils;
 
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class PlanCatalogService implements IPlanCatalogService {
 
+    private static final String TIER_FIELD = "plan";
     private static final String PRICE_FIELD = "priceCents";
     private static final String CURRENCY_FIELD = "currency";
     private static final String PERIOD_FIELD = "periodDays";
     private static final String LIMITS_FIELD = "limits";
+    private static final String CAPABILITIES_FIELD = "capabilities";
 
     /** What the system accepts, so a typo cannot publish a price of a million dollars or a limit of billions. */
     private static final int MAX_PRICE_CENTS = 1_000_000;
@@ -58,13 +63,17 @@ public class PlanCatalogService implements IPlanCatalogService {
     @Transactional(readOnly = true)
     @Override
     public PlanLimits limitsOf(PlanTier tier) {
-        return PlanLimits.from(requirePlan(tier).getLimits());
+        BillingPlanEntity plan = requirePlan(tier);
+        return PlanLimits.from(plan.getLimits(), plan.getCapabilities());
     }
 
     @Transactional(readOnly = true)
     @Override
-    public BillingPlanEntity paidPlan() {
-        return requirePlan(PlanTier.PRO);
+    public BillingPlanEntity paidPlan(PlanTier tier) {
+        if (!tier.isPaid()) {
+            throw new FieldValidationException(TIER_FIELD, BillingError.INVALID_PLAN.name());
+        }
+        return requirePlan(tier);
     }
 
     @Transactional
@@ -72,17 +81,20 @@ public class PlanCatalogService implements IPlanCatalogService {
     public PlanOfferResponse update(PlanTier tier, UpdatePlanRequest request) {
         BillingPlanEntity plan = requirePlan(tier);
         Map<PlanFeature, Integer> limits = validatedLimits(request.limits());
-        if (tier == PlanTier.PRO) {
+        Set<PlanCapability> capabilities = validatedCapabilities(request.capabilities());
+        if (tier.isPaid()) {
             applyPaidTerms(plan, request);
         }
         plan.setName(blankToNull(request.name()));
         plan.setDescription(blankToNull(request.description()));
         plan.getLimits().clear();
         plan.getLimits().putAll(limits);
+        plan.getCapabilities().clear();
+        plan.getCapabilities().addAll(capabilities);
         return toOffer(planRepository.save(plan));
     }
 
-    /** Only the paid plan has a price; the free plan keeps costing nothing whatever the request says. */
+    /** Only a paid plan has a price; the free plan keeps costing nothing whatever the request says. */
     private void applyPaidTerms(BillingPlanEntity plan, UpdatePlanRequest request) {
         if (request.priceCents() == null || request.priceCents() < 1 || request.priceCents() > MAX_PRICE_CENTS) {
             throw new FieldValidationException(PRICE_FIELD, BillingError.PRICE_OUT_OF_RANGE.name());
@@ -113,6 +125,23 @@ public class PlanCatalogService implements IPlanCatalogService {
         return limits;
     }
 
+    /** A checkbox list: naming a capability twice is the same as naming it once. */
+    private Set<PlanCapability> validatedCapabilities(List<String> requested) {
+        Set<PlanCapability> capabilities = EnumSet.noneOf(PlanCapability.class);
+        for (String raw : requested) {
+            capabilities.add(parseCapability(raw));
+        }
+        return capabilities;
+    }
+
+    private PlanCapability parseCapability(String raw) {
+        try {
+            return PlanCapability.valueOf(raw.trim().toUpperCase());
+        } catch (IllegalArgumentException unknown) {
+            throw new FieldValidationException(CAPABILITIES_FIELD, BillingError.UNKNOWN_CAPABILITY.name());
+        }
+    }
+
     private PlanFeature parseFeature(String raw) {
         try {
             return PlanFeature.valueOf(raw.trim().toUpperCase());
@@ -126,10 +155,11 @@ public class PlanCatalogService implements IPlanCatalogService {
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> new PlanLimitEntryResponse(entry.getKey(), entry.getValue()))
                 .toList();
-        PriceResponse price = plan.getTier() == PlanTier.PRO
+        List<PlanCapability> capabilities = plan.getCapabilities().stream().sorted().toList();
+        PriceResponse price = plan.getTier().isPaid()
                 ? new PriceResponse(plan.getPriceCents(), plan.getCurrency(), plan.getPeriodDays())
                 : null;
-        return new PlanOfferResponse(plan.getTier(), plan.getName(), plan.getDescription(), limits, price);
+        return new PlanOfferResponse(plan.getTier(), plan.getName(), plan.getDescription(), limits, capabilities, price);
     }
 
     private BillingPlanEntity requirePlan(PlanTier tier) {

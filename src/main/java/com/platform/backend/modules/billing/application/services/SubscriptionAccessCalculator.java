@@ -17,6 +17,6 @@ public class SubscriptionAccessCalculator {
 
     public SubscriptionAccess evaluate(OrganizationSubscriptionEntity subscription, LocalDateTime now) {
         return SubscriptionAccess.evaluate(subscription.getTrialEndsAt(), subscription.getPaidUntil(),
-                subscription.getAccessOverride(), now, properties.graceDays());
+                subscription.getAccessOverride(), subscription.getCoveredPlan(), now, properties.graceDays());
     }
 }

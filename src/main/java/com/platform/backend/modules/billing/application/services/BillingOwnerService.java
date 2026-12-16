@@ -7,6 +7,7 @@ import com.platform.backend.modules.billing.domain.entities.PaymentEntity;
 import com.platform.backend.modules.billing.domain.enums.AccessOverride;
 import com.platform.backend.modules.billing.domain.enums.ManualPaymentMethod;
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.irepositories.IPaymentRepository;
 import com.platform.backend.modules.billing.domain.irepositories.ISubscriptionRepository;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
@@ -48,12 +50,15 @@ public class BillingOwnerService implements IBillingOwnerService {
     private static final String NOTE_FIELD = "note";
     private static final String DAYS_FIELD = "days";
     private static final String METHOD_FIELD = "method";
+    private static final String PLAN_FIELD = "plan";
     private static final String AMOUNT_FIELD = "amountCents";
+    private static final String UNTIL_FIELD = "until";
     /** The most days one manual adjustment may move, a year either way, so a typo cannot hand out decades. */
     private static final int MAX_ADJUSTMENT_DAYS = 365;
-    /** What one payment registered by hand may be: the same limits a plan's price and period have, so a typo cannot slip in. */
+    /** The most a payment registered by hand may be: the same limit a plan's price has, so a typo cannot slip in. */
     private static final int MAX_PAYMENT_CENTS = 1_000_000;
-    private static final int MAX_PAYMENT_DAYS = 366;
+    /** How far ahead the last day of Pro may be, counted from today. */
+    private static final int MAX_UNTIL_DAYS_AHEAD = 366;
 
     private final ISubscriptionRepository subscriptionRepository;
     private final IPaymentRepository paymentRepository;
@@ -123,43 +128,110 @@ public class BillingOwnerService implements IBillingOwnerService {
     }
 
     /**
-     * The organizer paid the platform owner by hand: it is recorded as a payment already received (so it shows in the
-     * history and in «last payment») and its days are added to what the organization has covered, like any payment.
+     * Activates a paid plan until a last day the platform owner chooses: the organizer paid by hand (transfer or cash) or it
+     * is a courtesy. It is recorded as a payment already received (so it shows in the history and in «last payment»), sets
+     * the plan that rules while the organization is covered and the date it is covered until; the plan goes back to Free by
+     * itself the day after, and nothing is deleted. Changing the plan (an upgrade, say) may keep the same last day. Whatever was forced by hand is cleared, because the owner now decides the plan with this date.
+     * <p>
+     * This is the temporary manual flow: a payment gateway would create the same payment and move the same date itself.
      */
     @Transactional
     @Override
     public OrganizationSubscriptionResponse registerManualPayment(UUID organizationId,
                                                                   RegisterManualPaymentRequest request) {
+        PlanTier plan = parsePaidPlan(request.plan());
         ManualPaymentMethod method = parseMethod(request.method());
-        if (request.amountCents() < 1 || request.amountCents() > MAX_PAYMENT_CENTS) {
-            throw new FieldValidationException(AMOUNT_FIELD, BillingError.AMOUNT_OUT_OF_RANGE.name());
+        String note = StringUtils.hasText(request.note()) ? request.note().trim() : null;
+        requireValidAmount(method, request.amountCents());
+        if (method.isFree() && note == null) {
+            throw new FieldValidationException(NOTE_FIELD, BillingError.NOTE_REQUIRED.name());
         }
-        if (request.days() < 1 || request.days() > MAX_PAYMENT_DAYS) {
-            throw new FieldValidationException(DAYS_FIELD, BillingError.PERIOD_OUT_OF_RANGE.name());
+        OrganizationSubscriptionEntity subscription = lockedSubscriptionOf(organizationId);
+        LocalDateTime now = now();
+        LocalDateTime periodStart = periodStartOf(subscription, now);
+        // Pro lasts through the whole chosen day, so the plan ends when the next one begins.
+        LocalDateTime coveredUntil = request.until().plusDays(1).atStartOfDay();
+        boolean changesPlan = plan != accessCalculator.evaluate(subscription, now).plan();
+        requireValidUntil(request.until(), coveredUntil, periodStart, now, changesPlan);
+
+        paymentRepository.save(newManualPayment(organizationId, plan, method, request.amountCents(),
+                daysPaid(periodStart, request.until()), note));
+        subscription.setCoveredPlan(plan);
+        subscription.setPaidUntil(coveredUntil);
+        if (coveredUntil.isBefore(subscription.getTrialEndsAt())) {
+            subscription.setTrialEndsAt(coveredUntil);
         }
-        requireOrganization(organizationId);
-        paymentRepository.save(newManualPayment(organizationId, method, request));
-        subscriptionService.addPaidPeriod(organizationId, request.days());
-        log.info("Manual payment of {} cents ({}) registered for organization {}, {} days",
-                request.amountCents(), method, organizationId, request.days());
-        return toResponse(requireOrganization(organizationId), subscriptionService.findOrCreate(organizationId),
-                paymentRepository.lastPaidAtByOrganization().get(organizationId), now());
+        subscription.setAccessOverride(AccessOverride.NONE);
+        subscription.setOverrideNote(null);
+        log.info("Plan {} activated for organization {} until {} ({}, {} cents)", plan, organizationId, request.until(), method,
+                request.amountCents());
+        return save(organizationId, subscription);
     }
 
-    private PaymentEntity newManualPayment(UUID organizationId, ManualPaymentMethod method,
-                                           RegisterManualPaymentRequest request) {
+    /**
+     * Where the new period starts: the date already covered when nothing is forced (paying early never loses days) and
+     * today when a plan was forced by hand, because then the covered date is not in effect.
+     */
+    private LocalDateTime periodStartOf(OrganizationSubscriptionEntity subscription, LocalDateTime now) {
+        if (subscription.getAccessOverride() != AccessOverride.NONE) {
+            return now;
+        }
+        return SubscriptionAccess.renewalStart(subscription.getTrialEndsAt(), subscription.getPaidUntil(), now);
+    }
+
+    private void requireValidAmount(ManualPaymentMethod method, int amountCents) {
+        boolean valid = method.isFree() ? amountCents == 0 : amountCents >= 1 && amountCents <= MAX_PAYMENT_CENTS;
+        if (!valid) {
+            throw new FieldValidationException(AMOUNT_FIELD, BillingError.AMOUNT_OUT_OF_RANGE.name());
+        }
+    }
+
+    /**
+     * The last day must add days to what is covered (or, when the plan changes, at least keep them) and stay within a year
+     * from today, so a typo cannot hand out decades.
+     */
+    private void requireValidUntil(LocalDate until, LocalDateTime coveredUntil, LocalDateTime periodStart,
+                                   LocalDateTime now, boolean changesPlan) {
+        boolean addsDays = changesPlan ? !coveredUntil.isBefore(periodStart) : coveredUntil.isAfter(periodStart);
+        boolean withinAYear = !until.isAfter(now.toLocalDate().plusDays(MAX_UNTIL_DAYS_AHEAD));
+        if (!addsDays || !withinAYear) {
+            throw new FieldValidationException(UNTIL_FIELD, BillingError.UNTIL_OUT_OF_RANGE.name());
+        }
+    }
+
+    /** The days a payment pays, for the history: calendar days from where the period starts to the chosen last day, at least one. */
+    private int daysPaid(LocalDateTime periodStart, LocalDate until) {
+        return (int) Math.max(1, ChronoUnit.DAYS.between(periodStart.toLocalDate(), until));
+    }
+
+    private PaymentEntity newManualPayment(UUID organizationId, PlanTier plan, ManualPaymentMethod method,
+                                           int amountCents, int periodDays, String note) {
         PaymentEntity payment = new PaymentEntity();
         payment.setOrganizationId(organizationId);
-        payment.setAmountCents(request.amountCents());
-        payment.setCurrency(planCatalogService.paidPlan().getCurrency());
-        payment.setPeriodDays(request.days());
+        payment.setAmountCents(amountCents);
+        payment.setCurrency(planCatalogService.paidPlan(plan).getCurrency());
+        payment.setPlanTier(plan);
+        payment.setPeriodDays(periodDays);
         payment.setStatus(PaymentStatus.PAID);
         payment.setProvider(method.providerType());
         // Every payment has a unique reference; a gateway would need it, a payment by hand just gets its own.
         payment.setClientTransactionId(UUID.randomUUID().toString());
         payment.setPaidAt(now());
-        payment.setNote(StringUtils.hasText(request.note()) ? request.note().trim() : null);
+        payment.setNote(note);
         return payment;
+    }
+
+    /** The plan bought must be one of the paid ones: Free is not bought. */
+    private PlanTier parsePaidPlan(String plan) {
+        try {
+            PlanTier tier = PlanTier.valueOf(plan.trim().toUpperCase(Locale.ROOT));
+            if (tier.isPaid()) {
+                return tier;
+            }
+        } catch (IllegalArgumentException invalidPlan) {
+            // falls through to the same refusal as the free plan
+        }
+        throw new FieldValidationException(PLAN_FIELD, BillingError.INVALID_PLAN.name());
     }
 
     private ManualPaymentMethod parseMethod(String method) {

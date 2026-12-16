@@ -37,6 +37,11 @@ public class SportComplexRepository implements ISportComplexRepository {
     }
 
     @Override
+    public long countActive() {
+        return sportComplexesJpaRepository.countByDeletedAtIsNull();
+    }
+
+    @Override
     public boolean existsByName(String name) {
         return sportComplexesJpaRepository.existsByNameIgnoreCaseAndDeletedAtIsNull(name);
     }

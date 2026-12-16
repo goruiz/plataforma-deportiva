@@ -9,11 +9,23 @@ public enum BillingError {
     /** The caller has no organization (the platform owner), so there is no plan to show. */
     NO_ORGANIZATION,
 
-    /** The Free plan's active events are used up. */
+    /** The plan's active events are used up. */
     PLAN_EVENT_LIMIT_REACHED,
 
-    /** The Free plan's teams for one event are used up. */
+    /** The plan's teams for one event are used up. */
     PLAN_TEAM_LIMIT_REACHED,
+
+    /** The plan's sport complexes are used up. */
+    PLAN_COMPLEX_LIMIT_REACHED,
+
+    /** The plan's administrator accounts are used up. */
+    PLAN_ADMIN_LIMIT_REACHED,
+
+    /** The plan does not include the advanced event formats (only league and knockout). */
+    PLAN_FORMAT_NOT_INCLUDED,
+
+    /** The plan does not include exporting reports. */
+    PLAN_EXPORT_NOT_INCLUDED,
 
     /** The platform owner changed a plan by hand without saying why. */
     NOTE_REQUIRED,
@@ -27,16 +39,19 @@ public enum BillingError {
     /** Not one of the values of {@code PaymentStatus}. */
     INVALID_STATUS,
 
-    /** Not a way of paying by hand: a transfer or cash. */
+    /** Not a way of paying by hand: a transfer, cash or a courtesy. */
     INVALID_PAYMENT_METHOD,
 
-    /** The amount received is not a positive amount within what the system accepts. */
+    /** The amount received is not within what the system accepts (positive, or zero for a courtesy and only then). */
     AMOUNT_OUT_OF_RANGE,
 
-    /** Not one of the values of {@code PlanTier}. */
+    /** The last day does not add days to what is covered (nor change the plan), or is more than a year away. */
+    UNTIL_OUT_OF_RANGE,
+
+    /** Not one of the values of {@code PlanTier}, or the free plan where a paid one is needed. */
     INVALID_PLAN,
 
-    /** The price of the paid plan is not a positive amount within what the system accepts. */
+    /** The price of a paid plan is not a positive amount within what the system accepts. */
     PRICE_OUT_OF_RANGE,
 
     /** The days a payment covers are outside the allowed range. */
@@ -47,6 +62,9 @@ public enum BillingError {
 
     /** A limit that is not one of the values of {@code PlanFeature}. */
     UNKNOWN_FEATURE,
+
+    /** A capability that is not one of the values of {@code PlanCapability}. */
+    UNKNOWN_CAPABILITY,
 
     /** A limit with a value below 1 or above what the system accepts (to remove a limit, leave it out). */
     LIMIT_OUT_OF_RANGE,

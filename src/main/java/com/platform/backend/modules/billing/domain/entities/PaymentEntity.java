@@ -2,6 +2,7 @@ package com.platform.backend.modules.billing.domain.entities;
 
 import com.platform.backend.modules.billing.domain.enums.PaymentProviderType;
 import com.platform.backend.modules.billing.domain.enums.PaymentStatus;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.shared.domain.entities.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,7 +14,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * One payment of an organization for a period of Pro. {@code clientTransactionId} is the payment's unique reference
+ * One payment of an organization for a period of a paid plan ({@code planTier}). {@code clientTransactionId} is the payment's unique reference
  * (it is what a payment gateway will need to identify the payment when the buyer comes back).
  */
 @Entity
@@ -55,6 +56,11 @@ public class PaymentEntity extends BaseEntity {
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
+    /** The plan this payment bought. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "plan_tier", length = 20)
+    private PlanTier planTier;
+
     /** What the platform owner wrote when registering a payment by hand: a receipt number, who handed the cash... */
     @Column(length = 300)
     private String note;
@@ -93,6 +99,9 @@ public class PaymentEntity extends BaseEntity {
 
     public LocalDateTime getPaidAt() { return paidAt; }
     public void setPaidAt(LocalDateTime paidAt) { this.paidAt = paidAt; }
+
+    public PlanTier getPlanTier() { return planTier; }
+    public void setPlanTier(PlanTier planTier) { this.planTier = planTier; }
 
     public String getNote() { return note; }
     public void setNote(String note) { this.note = note; }

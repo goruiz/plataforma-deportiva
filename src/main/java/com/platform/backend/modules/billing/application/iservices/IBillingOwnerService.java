@@ -25,6 +25,6 @@ public interface IBillingOwnerService {
     /** Gives or takes away days of coverage. */
     OrganizationSubscriptionResponse adjustCoverage(UUID organizationId, AdjustCoverageRequest request);
 
-    /** Records a payment received by hand (a transfer or cash) and adds the days it pays to the organization's plan. */
+    /** Activates Pro until the chosen last day: a payment received by hand (transfer or cash) or a courtesy, always recorded. */
     OrganizationSubscriptionResponse registerManualPayment(UUID organizationId, RegisterManualPaymentRequest request);
 }

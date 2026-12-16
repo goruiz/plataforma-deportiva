@@ -17,7 +17,26 @@ class SubscriptionAccessTest {
 
     private static SubscriptionAccess evaluate(LocalDateTime trialEndsAt, LocalDateTime paidUntil, AccessOverride override,
                                                LocalDateTime now) {
-        return SubscriptionAccess.evaluate(trialEndsAt, paidUntil, override, now, GRACE_DAYS);
+        return SubscriptionAccess.evaluate(trialEndsAt, paidUntil, override, PlanTier.PRO, now, GRACE_DAYS);
+    }
+
+    @Test
+    void evaluate_whileCovered_thenThePlanIsTheOneTheOrganizationBought() {
+        SubscriptionAccess access = SubscriptionAccess.evaluate(NOW.minusDays(40), NOW.plusDays(5), AccessOverride.NONE,
+                PlanTier.BASIC, NOW, GRACE_DAYS);
+
+        assertThat(access.plan()).isEqualTo(PlanTier.BASIC);
+        assertThat(access.state()).isEqualTo(SubscriptionState.ACTIVE);
+        assertThat(access.isPaid()).isTrue();
+    }
+
+    @Test
+    void evaluate_afterTheCoveredDateAndTheGrace_thenFreeWhateverThePlanWas() {
+        SubscriptionAccess access = SubscriptionAccess.evaluate(NOW.minusDays(40), NOW.minusDays(10), AccessOverride.NONE,
+                PlanTier.LEAGUE, NOW, GRACE_DAYS);
+
+        assertThat(access.plan()).isEqualTo(PlanTier.FREE);
+        assertThat(access.isPaid()).isFalse();
     }
 
     @Test
@@ -36,7 +55,7 @@ class SubscriptionAccessTest {
 
         assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, justAfterTrial).state())
                 .isEqualTo(SubscriptionState.GRACE);
-        assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, justAfterTrial).isPro()).isTrue();
+        assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, justAfterTrial).isPaid()).isTrue();
         assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, afterGrace).plan()).isEqualTo(PlanTier.FREE);
         assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, afterGrace).state()).isEqualTo(SubscriptionState.FREE);
     }
@@ -45,8 +64,8 @@ class SubscriptionAccessTest {
     void evaluate_atTheExactInstantTheGraceEnds_thenItIsAlreadyFree() {
         LocalDateTime graceEnd = TRIAL_ENDS.plusDays(GRACE_DAYS);
 
-        assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, graceEnd.minusSeconds(1)).isPro()).isTrue();
-        assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, graceEnd).isPro()).isFalse();
+        assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, graceEnd.minusSeconds(1)).isPaid()).isTrue();
+        assertThat(evaluate(TRIAL_ENDS, null, AccessOverride.NONE, graceEnd).isPaid()).isFalse();
     }
 
     @Test

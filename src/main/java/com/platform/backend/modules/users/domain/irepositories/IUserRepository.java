@@ -20,6 +20,9 @@ public interface IUserRepository {
     /** How many active accounts match the filter. */
     long countActive(UserListFilter filter);
 
+    /** How many active accounts of the organization hold the role (the plan limits its administrators). */
+    long countActiveWithRoleInOrganization(UUID organizationId, UUID roleId);
+
     Optional<UsersEntity> findById(UUID id);
 
     /**

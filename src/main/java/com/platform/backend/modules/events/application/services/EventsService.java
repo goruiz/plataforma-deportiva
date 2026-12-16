@@ -7,6 +7,8 @@ import com.platform.backend.modules.events.domain.entities.EventTypesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.entities.EventsSportComplexesEntity;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
+import com.platform.backend.modules.billing.domain.enums.PlanCapability;
+import com.platform.backend.modules.events.domain.enums.EventFormatStructure;
 import com.platform.backend.modules.events.domain.enums.EventStatus;
 import com.platform.backend.shared.domain.tenancy.TenantScope;
 import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
@@ -107,7 +109,9 @@ public class EventsService implements IEventsService {
         requireRoomInPlan(event);
         event.setEventType(resolveEventTypeForNewEvent(request.getIdEventType()));
         if (request.getIdEventFormat() != null) {
-            event.setEventFormat(findActiveEventFormat(request.getIdEventFormat()));
+            EventFormatsEntity format = findActiveEventFormat(request.getIdEventFormat());
+            requireFormatInPlan(format, organizationOfCaller());
+            event.setEventFormat(format);
         }
         EventsEntity saved = eventRepository.save(event);
         replaceSportComplexes(saved.getId(), sportComplexIds);
@@ -202,12 +206,26 @@ public class EventsService implements IEventsService {
      */
     private void requireRoomInPlan(EventsEntity event) {
         EventStatus status = EventStatus.parse(event.getStatus()).orElse(EventStatus.UPCOMING);
-        TenantScope scope = CurrentTenant.scope();
-        if (status.isClosed() || !scope.restricted()) {
+        UUID organizationId = organizationOfCaller();
+        if (status.isClosed() || organizationId == null) {
             return;
         }
-        planLimitsService.requireCanCreateEvent(scope.organizationId(),
-                () -> eventRepository.countOngoingByOrganizationId(scope.organizationId()));
+        planLimitsService.requireCanCreateEvent(organizationId,
+                () -> eventRepository.countOngoingByOrganizationId(organizationId));
+    }
+
+    /** The organization whose plan rules what the caller creates; none for the platform owner, who is never limited. */
+    private UUID organizationOfCaller() {
+        TenantScope scope = CurrentTenant.scope();
+        return scope.restricted() ? scope.organizationId() : null;
+    }
+
+    /** Only a plan that includes the advanced formats can pick a structure other than league or knockout. */
+    private void requireFormatInPlan(EventFormatsEntity format, UUID organizationId) {
+        EventFormatStructure structure = format.getStructure();
+        if (structure != null && structure.isAdvanced()) {
+            planLimitsService.requireCapability(organizationId, PlanCapability.ADVANCED_FORMATS);
+        }
     }
 
     private String statusOfNewEvent(String requestedStatus, EventsEntity event) {
@@ -240,6 +258,9 @@ public class EventsService implements IEventsService {
         boolean isAnotherFormat = event.getEventFormat() == null || !event.getEventFormat().getId().equals(newFormat.getId());
         if (isAnotherFormat && hasChampionshipMatches(event.getId())) {
             throw new FieldValidationException(ID_EVENT_FORMAT_FIELD, EventError.FORMAT_LOCKED_BY_CHAMPIONSHIP.name());
+        }
+        if (isAnotherFormat) {
+            requireFormatInPlan(newFormat, event.getOrganizationId());
         }
         event.setEventFormat(newFormat);
     }

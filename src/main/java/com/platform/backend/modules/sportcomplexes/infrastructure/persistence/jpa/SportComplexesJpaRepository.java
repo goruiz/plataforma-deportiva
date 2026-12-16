@@ -11,6 +11,8 @@ public interface SportComplexesJpaRepository extends TenantScopedJpaRepository<S
 
     List<SportComplexesEntity> findAllByDeletedAtIsNull();
 
+    long countByDeletedAtIsNull();
+
     Optional<SportComplexesEntity> findByIdAndDeletedAtIsNull(UUID id);
 
     // Case-insensitive: "Complejo Norte" and "complejo norte" would be indistinguishable in every complex selector.

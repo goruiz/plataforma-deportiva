@@ -1,5 +1,6 @@
 package com.platform.backend.modules.users.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.users.application.iservices.IUsersRolesService;
 import com.platform.backend.modules.users.application.mappers.UsersRolesMapper;
 import com.platform.backend.modules.users.domain.entities.RolesEntity;
@@ -8,6 +9,7 @@ import com.platform.backend.modules.users.domain.entities.UsersRolesEntity;
 import com.platform.backend.modules.users.domain.irepositories.IRoleRepository;
 import com.platform.backend.modules.users.domain.irepositories.IUserRepository;
 import com.platform.backend.modules.users.domain.irepositories.IUsersRolesRepository;
+import com.platform.backend.modules.users.infrastructure.configuration.security.AdministratorRole;
 import com.platform.backend.modules.users.infrastructure.configuration.security.PlatformOwnerRole;
 import com.platform.backend.modules.users.presentation.requests.CreateUsersRolesRequest.CreateUsersRolesRequest;
 import com.platform.backend.modules.users.presentation.responses.UsersRolesResponse.UsersRolesResponse;
@@ -31,6 +33,8 @@ public class UsersRolesService implements IUsersRolesService {
     private final IRoleRepository roleRepository;
     private final UsersRolesMapper usersRolesMapper;
     private final PlatformOwnerRole platformOwnerRole;
+    private final AdministratorRole administratorRole;
+    private final IPlanLimitsService planLimitsService;
 
     @Override
     public List<UsersRolesResponse> getAll() {
@@ -63,6 +67,7 @@ public class UsersRolesService implements IUsersRolesService {
         RolesEntity role = roleRepository.findActiveById(request.getRoleId())
                 .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + request.getRoleId()));
         requireOwnerToHandleOwnerRole(role.getId());
+        requireRoomForAdministrator(user, role);
 
         UsersRolesEntity usersRoles = new UsersRolesEntity();
         usersRoles.setUser(user);
@@ -101,6 +106,16 @@ public class UsersRolesService implements IUsersRolesService {
     private void closeSessionsOf(UsersEntity user) {
         user.closeOpenSessions();
         userRepository.save(user);
+    }
+
+    /** The plan limits the administrators of an organization; an account without organization is not counted. */
+    private void requireRoomForAdministrator(UsersEntity user, RolesEntity role) {
+        UUID organizationId = user.getOrganizationId();
+        if (organizationId == null || !administratorRole.isAdministratorRole(role.getId())) {
+            return;
+        }
+        planLimitsService.requireCanAddAdministrator(organizationId,
+                () -> userRepository.countActiveWithRoleInOrganization(organizationId, role.getId()));
     }
 
     /** The platform owner role is how the system's seller is told apart from its customers: customers must not be able to grant it. */

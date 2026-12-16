@@ -1,6 +1,7 @@
 package com.platform.backend.modules.billing.application.services;
 
 import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
+import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
@@ -18,7 +19,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,18 +38,22 @@ class PlanCatalogServiceTest {
     private PlanCatalogService service;
     private BillingPlanEntity freePlan;
     private BillingPlanEntity proPlan;
+    private BillingPlanEntity basicPlan;
 
     @BeforeEach
     void setUp() {
-        BillingProperties properties = new BillingProperties(3, 3, "");
+        BillingProperties properties = new BillingProperties(3, null, 3, "");
         service = new PlanCatalogService(planRepository, properties);
 
         freePlan = plan(PlanTier.FREE, 0);
         freePlan.getLimits().put(PlanFeature.MAX_ACTIVE_EVENTS, 1);
         freePlan.getLimits().put(PlanFeature.MAX_TEAMS_PER_EVENT, 8);
         proPlan = plan(PlanTier.PRO, 1500);
+        basicPlan = plan(PlanTier.BASIC, 800);
+        basicPlan.getCapabilities().add(PlanCapability.ADVANCED_FORMATS);
         lenient().when(planRepository.findByTier(PlanTier.FREE)).thenReturn(Optional.of(freePlan));
         lenient().when(planRepository.findByTier(PlanTier.PRO)).thenReturn(Optional.of(proPlan));
+        lenient().when(planRepository.findByTier(PlanTier.BASIC)).thenReturn(Optional.of(basicPlan));
         lenient().when(planRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -57,31 +64,41 @@ class PlanCatalogServiceTest {
         plan.setCurrency("USD");
         plan.setPeriodDays(30);
         plan.setLimits(new EnumMap<>(PlanFeature.class));
+        plan.setCapabilities(EnumSet.noneOf(PlanCapability.class));
         return plan;
     }
 
     private static UpdatePlanRequest request(String name, Integer price, String currency, Integer period,
                                              PlanLimitRequest... limits) {
-        return new UpdatePlanRequest(name, null, price, currency, period, List.of(limits));
+        return new UpdatePlanRequest(name, null, price, currency, period, List.of(limits), List.of());
+    }
+
+    private static UpdatePlanRequest requestWithCapabilities(String... capabilities) {
+        return new UpdatePlanRequest(null, null, 800, "USD", 30, List.of(), List.of(capabilities));
     }
 
     @Test
-    void getCatalog_thenListsTheFreePlanBeforeTheProPlanWithPriceOnlyOnTheLatter() {
-        when(planRepository.findAll()).thenReturn(List.of(proPlan, freePlan));
+    void getCatalog_thenListsThePlansFromSmallestToLargestWithPriceOnlyOnThePaidOnes() {
+        when(planRepository.findAll()).thenReturn(List.of(proPlan, basicPlan, freePlan));
 
         var catalog = service.getCatalog();
 
         assertThat(catalog.trialMonths()).isEqualTo(3);
         assertThat(catalog.graceDays()).isEqualTo(3);
-        assertThat(catalog.plans()).extracting(PlanOfferResponse::plan).containsExactly(PlanTier.FREE, PlanTier.PRO);
+        assertThat(catalog.plans()).extracting(PlanOfferResponse::plan).containsExactly(PlanTier.FREE, PlanTier.BASIC, PlanTier.PRO);
         assertThat(catalog.plans().get(0).price()).isNull();
-        assertThat(catalog.plans().get(1).price().amountCents()).isEqualTo(1500);
+        assertThat(catalog.plans().get(1).price().amountCents()).isEqualTo(800);
+        assertThat(catalog.plans().get(1).capabilities()).containsExactly(PlanCapability.ADVANCED_FORMATS);
+        assertThat(catalog.plans().get(2).price().amountCents()).isEqualTo(1500);
     }
 
     @Test
     void limitsOf_whenAPlanHasNoValueForAFeature_thenThatFeatureIsUnlimited() {
-        assertThat(service.limitsOf(PlanTier.FREE)).isEqualTo(new PlanLimits(1, 8));
-        assertThat(service.limitsOf(PlanTier.PRO)).isEqualTo(PlanLimits.UNLIMITED);
+        PlanLimits free = service.limitsOf(PlanTier.FREE);
+        assertThat(free.limits()).isEqualTo(Map.of(PlanFeature.MAX_ACTIVE_EVENTS, 1, PlanFeature.MAX_TEAMS_PER_EVENT, 8));
+        assertThat(free.capabilities()).isEmpty();
+        assertThat(service.limitsOf(PlanTier.PRO).limits()).isEmpty();
+        assertThat(service.limitsOf(PlanTier.BASIC).includes(PlanCapability.ADVANCED_FORMATS)).isTrue();
     }
 
     @Test
@@ -111,7 +128,45 @@ class PlanCatalogServiceTest {
     void update_whenTheLimitsListIsEmpty_thenThePlanBecomesUnlimited() {
         service.update(PlanTier.FREE, request(null, null, null, null));
 
-        assertThat(service.limitsOf(PlanTier.FREE)).isEqualTo(PlanLimits.UNLIMITED);
+        assertThat(service.limitsOf(PlanTier.FREE).limits()).isEmpty();
+    }
+
+    @Test
+    void update_whenCapabilitiesAreTicked_thenThePlanHasExactlyThose() {
+        PlanOfferResponse updated = service.update(PlanTier.BASIC,
+                requestWithCapabilities("export_reports", "EXPORT_REPORTS"));
+
+        assertThat(updated.capabilities()).containsExactly(PlanCapability.EXPORT_REPORTS);
+        assertThat(basicPlan.getCapabilities()).containsExactly(PlanCapability.EXPORT_REPORTS);
+    }
+
+    @Test
+    void update_whenNoCapabilityIsTicked_thenThePlanIncludesNone() {
+        service.update(PlanTier.BASIC, requestWithCapabilities());
+
+        assertThat(basicPlan.getCapabilities()).isEmpty();
+    }
+
+    @Test
+    void update_whenACapabilityIsUnknown_thenRefuseItAndChangeNothing() {
+        assertThatThrownBy(() -> service.update(PlanTier.BASIC, requestWithCapabilities("TELEPORT")))
+                .isInstanceOfSatisfying(FieldValidationException.class,
+                        refused -> assertThat(refused.getFieldErrors())
+                                .containsEntry("capabilities", BillingError.UNKNOWN_CAPABILITY.name()));
+        assertThat(basicPlan.getCapabilities()).containsExactly(PlanCapability.ADVANCED_FORMATS);
+    }
+
+    @Test
+    void update_whenAnyPaidPlanIsEdited_thenItsPriceCanChange() {
+        PlanOfferResponse updated = service.update(PlanTier.BASIC, request(null, 900, "USD", 30));
+
+        assertThat(updated.price().amountCents()).isEqualTo(900);
+    }
+
+    @Test
+    void paidPlan_whenAskedForTheFreePlan_thenRefuseIt() {
+        assertThatThrownBy(() -> service.paidPlan(PlanTier.FREE)).isInstanceOf(FieldValidationException.class);
+        assertThat(service.paidPlan(PlanTier.BASIC)).isSameAs(basicPlan);
     }
 
     @Test

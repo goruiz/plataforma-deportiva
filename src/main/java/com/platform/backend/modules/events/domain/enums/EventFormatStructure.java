@@ -51,6 +51,14 @@ public enum EventFormatStructure {
         return stored == null ? null : valueOf(stored);
     }
 
+    /** The structures every plan can use: league and knockout. The rest belong to the plans that include them. */
+    private static final Set<EventFormatStructure> BASIC_STRUCTURES = EnumSet.of(ROUND_ROBIN, KNOCKOUT);
+
+    /** Whether using this structure needs a plan that includes the advanced formats. */
+    public boolean isAdvanced() {
+        return !BASIC_STRUCTURES.contains(this);
+    }
+
     /** The phases of a championship of this structure, in the order they are played. */
     public List<ChampionshipPhase> phases() { return phases; }
 

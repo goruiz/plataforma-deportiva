@@ -1,5 +1,6 @@
 package com.platform.backend.modules.sportcomplexes.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
 import com.platform.backend.modules.courts.domain.irepositories.ICourtRepository;
 import com.platform.backend.modules.sportcomplexes.application.iservices.ISportComplexesService;
 import com.platform.backend.modules.sportcomplexes.application.mappers.SportComplexMapper;
@@ -9,7 +10,9 @@ import com.platform.backend.modules.sportcomplexes.domain.irepositories.ISportCo
 import com.platform.backend.modules.sportcomplexes.presentation.requests.CreateSportComplexRequest.CreateSportComplexRequest;
 import com.platform.backend.modules.sportcomplexes.presentation.requests.UpdateSportComplexRequest.UpdateSportComplexRequest;
 import com.platform.backend.modules.sportcomplexes.presentation.responses.SportComplexResponse.SportComplexResponse;
+import com.platform.backend.shared.domain.tenancy.TenantScope;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
+import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,6 +32,7 @@ public class SportComplexesService implements ISportComplexesService {
 
     private final ISportComplexRepository sportComplexRepository;
     private final ICourtRepository courtRepository;
+    private final IPlanLimitsService planLimitsService;
     private final SportComplexMapper sportComplexMapper;
 
     @Transactional(readOnly = true)
@@ -54,6 +58,7 @@ public class SportComplexesService implements ISportComplexesService {
             throw nameAlreadyExists();
         }
         validateCoordinatesAreComplete(request.getLatitude(), request.getLongitude());
+        requireRoomInPlan();
 
         SportComplexesEntity complex = sportComplexMapper.toEntity(request);
         complex.setName(name);
@@ -87,6 +92,14 @@ public class SportComplexesService implements ISportComplexesService {
         SportComplexesEntity complex = sportComplexRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Sport complex not found with id: " + id));
         sportComplexRepository.hardDelete(complex);
+    }
+
+    /** The plan limits the complexes of an organization; the platform owner, who has no organization, is never limited. */
+    private void requireRoomInPlan() {
+        TenantScope scope = CurrentTenant.scope();
+        if (scope.restricted()) {
+            planLimitsService.requireCanCreateSportComplex(scope.organizationId(), sportComplexRepository::countActive);
+        }
     }
 
     private SportComplexesEntity findActiveOrThrow(UUID id) {

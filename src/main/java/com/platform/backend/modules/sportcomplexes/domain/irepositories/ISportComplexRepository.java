@@ -16,6 +16,9 @@ public interface ISportComplexRepository {
 
     Optional<SportComplexesEntity> findActiveById(UUID id);
 
+    /** How many complexes are active, among the ones the caller sees (their organization, unless they are the platform owner). */
+    long countActive();
+
     boolean existsByName(String name);
 
     boolean existsByNameExcludingId(String name, UUID id);

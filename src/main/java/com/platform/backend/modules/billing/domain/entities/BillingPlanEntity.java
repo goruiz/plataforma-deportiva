@@ -1,5 +1,6 @@
 package com.platform.backend.modules.billing.domain.entities;
 
+import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.shared.domain.entities.BaseEntity;
@@ -16,11 +17,13 @@ import jakarta.persistence.MapKeyEnumerated;
 import jakarta.persistence.Table;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * One plan as the platform owner configured it: what is shown (name, description), what a paid period costs and which
- * limits apply. A limit without a value is unlimited. Not tenant-filtered: every organization sees the same plans.
+ * limits apply and which capabilities it includes. A limit without a value is unlimited. Not tenant-filtered: every organization sees the same plans.
  */
 @Entity
 @Table(name = "billing_plans")
@@ -52,6 +55,12 @@ public class BillingPlanEntity extends BaseEntity {
     @Column(name = "limit_value", nullable = false)
     private Map<PlanFeature, Integer> limits = new EnumMap<>(PlanFeature.class);
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "billing_plan_capabilities", joinColumns = @JoinColumn(name = "plan_id"))
+    @Column(name = "capability", length = 40, nullable = false)
+    @Enumerated(EnumType.STRING)
+    private Set<PlanCapability> capabilities = EnumSet.noneOf(PlanCapability.class);
+
     public BillingPlanEntity() {}
 
     public PlanTier getTier() { return tier; }
@@ -74,4 +83,7 @@ public class BillingPlanEntity extends BaseEntity {
 
     public Map<PlanFeature, Integer> getLimits() { return limits; }
     public void setLimits(Map<PlanFeature, Integer> limits) { this.limits = limits; }
+
+    public Set<PlanCapability> getCapabilities() { return capabilities; }
+    public void setCapabilities(Set<PlanCapability> capabilities) { this.capabilities = capabilities; }
 }

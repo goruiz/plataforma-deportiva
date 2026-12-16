@@ -12,6 +12,6 @@ public class PaymentResponseMapper {
         return new PaymentResponse(payment.getId(), payment.getOrganizationId(), organizationName,
                 payment.getAmountCents(), payment.getCurrency(), payment.getPeriodDays(), payment.getStatus(),
                 payment.getProvider(), payment.getClientTransactionId(), payment.getFailureReason(),
-                payment.getNote(), payment.getPaidAt(), payment.getCreatedAt());
+                payment.getNote(), payment.getPlanTier(), payment.getPaidAt(), payment.getCreatedAt());
     }
 }

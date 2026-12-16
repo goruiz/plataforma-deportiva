@@ -10,14 +10,14 @@ import com.platform.backend.modules.billing.presentation.responses.PlansCatalogR
 /** The plans on offer, as the platform owner configured them. */
 public interface IPlanCatalogService {
 
-    /** The plans on offer (what each allows and costs) and the trial and grace rules around them. */
+    /** The plans on offer (what each allows, includes and costs) and the trial and grace rules around them. */
     PlansCatalogResponse getCatalog();
 
-    /** What a plan allows. */
+    /** What a plan allows and includes. */
     PlanLimits limitsOf(PlanTier tier);
 
-    /** The paid plan, which is what a checkout charges. */
-    BillingPlanEntity paidPlan();
+    /** A paid plan, which is what a payment is for (its currency and price). */
+    BillingPlanEntity paidPlan(PlanTier tier);
 
     /** Changes a plan; only the platform owner reaches it. */
     PlanOfferResponse update(PlanTier tier, UpdatePlanRequest request);

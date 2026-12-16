@@ -5,13 +5,14 @@ import com.platform.backend.modules.billing.application.iservices.ISubscriptionS
 import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
 import com.platform.backend.modules.billing.domain.entities.OrganizationSubscriptionEntity;
 import com.platform.backend.modules.billing.domain.enums.AccessOverride;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.irepositories.ISubscriptionRepository;
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
 import com.platform.backend.modules.billing.domain.models.SubscriptionAccess;
 import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
 import com.platform.backend.modules.billing.presentation.responses.MySubscriptionResponse.MySubscriptionResponse;
-import com.platform.backend.modules.billing.presentation.responses.PlanLimitsResponse.PlanLimitsResponse;
+import com.platform.backend.modules.billing.presentation.responses.PlanLimitEntryResponse.PlanLimitEntryResponse;
 import com.platform.backend.modules.billing.presentation.responses.PriceResponse.PriceResponse;
 import com.platform.backend.shared.domain.tenancy.TenantScope;
 import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
@@ -23,6 +24,8 @@ import org.springframework.util.StringUtils;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -54,26 +57,27 @@ public class SubscriptionService implements ISubscriptionService {
         OrganizationSubscriptionEntity subscription = findOrCreate(organizationId);
         SubscriptionAccess access = accessCalculator.evaluate(subscription, now);
         PlanLimits limits = planCatalogService.limitsOf(access.plan());
-        BillingPlanEntity paidPlan = planCatalogService.paidPlan();
         return new MySubscriptionResponse(access.plan(), access.state(), subscription.getTrialEndsAt(),
                 subscription.getPaidUntil(), access.coveredUntil(), access.graceEndsAt(),
-                daysLeft(access.coveredUntil(), now),
-                new PlanLimitsResponse(limits.maxActiveEvents(), limits.maxTeamsPerEvent()),
-                new PriceResponse(paidPlan.getPriceCents(), paidPlan.getCurrency(), paidPlan.getPeriodDays()),
+                daysLeft(access.coveredUntil(), now), limitEntries(limits),
+                limits.capabilities().stream().sorted().toList(), priceOf(access.plan()),
                 StringUtils.hasText(properties.paymentInstructions()) ? properties.paymentInstructions().trim() : null);
     }
 
-    @Transactional
-    @Override
-    public void addPaidPeriod(UUID organizationId, int periodDays) {
-        findOrCreate(organizationId);
-        // The row is locked so two payments confirmed at the same time each add their period, none is lost.
-        OrganizationSubscriptionEntity subscription = subscriptionRepository.lockByOrganizationId(organizationId)
-                .orElseThrow();
-        LocalDateTime start = SubscriptionAccess.renewalStart(subscription.getTrialEndsAt(),
-                subscription.getPaidUntil(), now());
-        subscription.setPaidUntil(start.plusDays(periodDays));
-        subscriptionRepository.save(subscription);
+    private List<PlanLimitEntryResponse> limitEntries(PlanLimits limits) {
+        return limits.limits().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> new PlanLimitEntryResponse(entry.getKey(), entry.getValue()))
+                .toList();
+    }
+
+    /** What a period of the plan costs; the free plan has no price. */
+    private PriceResponse priceOf(PlanTier plan) {
+        if (!plan.isPaid()) {
+            return null;
+        }
+        BillingPlanEntity paidPlan = planCatalogService.paidPlan(plan);
+        return new PriceResponse(paidPlan.getPriceCents(), paidPlan.getCurrency(), paidPlan.getPeriodDays());
     }
 
     /** Every organization has a subscription; one that predates billing gets its trial the first time it is needed. */
@@ -85,9 +89,21 @@ public class SubscriptionService implements ISubscriptionService {
     private OrganizationSubscriptionEntity newTrial(UUID organizationId) {
         OrganizationSubscriptionEntity subscription = new OrganizationSubscriptionEntity();
         subscription.setOrganizationId(organizationId);
-        subscription.setTrialEndsAt(now().plusMonths(properties.trialMonths()));
+        subscription.setTrialEndsAt(computeTrialEnd());
         subscription.setAccessOverride(AccessOverride.NONE);
+        subscription.setCoveredPlan(properties.trialPlan());
         return subscription;
+    }
+
+    /**
+     * Without a trial (trial-months = 0) the organization starts on Free: its trial ends already past the grace days,
+     * because the grace period would otherwise keep the trial plan for a few more days.
+     */
+    private LocalDateTime computeTrialEnd() {
+        if (properties.trialMonths() <= 0) {
+            return now().minusDays(properties.graceDays() + 1L);
+        }
+        return now().plusMonths(properties.trialMonths());
     }
 
     private UUID requireCallerOrganization() {

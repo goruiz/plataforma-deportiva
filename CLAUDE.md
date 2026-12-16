@@ -2,6 +2,12 @@
 
 ## Cómo trabajar (siempre)
 
+### Cómo responderme (siempre)
+
+- **Claro y fácil de entender**: lenguaje simple, frases cortas, sin jerga innecesaria.
+- **Directo al grano**: la respuesta o el resultado primero; nada de información de relleno, introducciones ni resúmenes de lo que ya se hizo.
+- **No darme la razón por defecto**: si estoy equivocado, decirlo con claridad y explicar por qué, aunque no sea lo que quiero oír. Solo estar de acuerdo cuando de verdad lo esté.
+
 ### Mentalidad
 
 - Pensar siempre como un **desarrollador senior** y un **diseñador UX/UI senior** al mismo tiempo. Aquí se aplica sobre todo al diseño de la API: respuestas claras, errores útiles y contratos consistentes para quien consume el backend.

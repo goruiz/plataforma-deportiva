@@ -1,6 +1,7 @@
 package com.platform.backend.modules.billing.domain.entities;
 
 import com.platform.backend.modules.billing.domain.enums.AccessOverride;
+import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.shared.domain.entities.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,7 +14,8 @@ import java.util.UUID;
 
 /**
  * The plan of one organization: when its trial ends, until when its payments cover it and what the platform owner
- * forced by hand. The plan itself is worked out from these (see {@code SubscriptionAccess}), never stored.
+ * forced by hand, and which paid plan that cover is for. The plan in force is worked out from these (see
+ * {@code SubscriptionAccess}), never stored.
  * <p>
  * It is deliberately not tenant-filtered: the platform owner reads every one, and an administrator only reaches the one
  * of their own organization through the service.
@@ -40,6 +42,11 @@ public class OrganizationSubscriptionEntity extends BaseEntity {
     @Column(name = "override_note", length = NOTE_MAX_LENGTH)
     private String overrideNote;
 
+    /** The paid plan that rules while the organization is covered: the trial's, then the one its last payment bought. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "covered_plan", length = 20, nullable = false)
+    private PlanTier coveredPlan = PlanTier.PRO;
+
     public OrganizationSubscriptionEntity() {}
 
     public UUID getOrganizationId() { return organizationId; }
@@ -53,6 +60,9 @@ public class OrganizationSubscriptionEntity extends BaseEntity {
 
     public AccessOverride getAccessOverride() { return accessOverride; }
     public void setAccessOverride(AccessOverride accessOverride) { this.accessOverride = accessOverride; }
+
+    public PlanTier getCoveredPlan() { return coveredPlan; }
+    public void setCoveredPlan(PlanTier coveredPlan) { this.coveredPlan = coveredPlan; }
 
     public String getOverrideNote() { return overrideNote; }
     public void setOverrideNote(String overrideNote) { this.overrideNote = overrideNote; }

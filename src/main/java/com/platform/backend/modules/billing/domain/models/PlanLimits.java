@@ -1,24 +1,50 @@
 package com.platform.backend.modules.billing.domain.models;
 
+import com.platform.backend.modules.billing.domain.enums.PlanCapability;
 import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
-/** What a plan allows; a null limit is "no limit". */
-public record PlanLimits(Integer maxActiveEvents, Integer maxTeamsPerEvent) {
+/**
+ * What a plan allows: a number for each limit it has (a feature without one is unlimited) and the capabilities it
+ * includes.
+ */
+public record PlanLimits(Map<PlanFeature, Integer> limits, Set<PlanCapability> capabilities) {
 
-    public static final PlanLimits UNLIMITED = new PlanLimits(null, null);
+    /** Whoever has no plan to apply (the platform owner's own records) can do everything. */
+    public static final PlanLimits UNLIMITED = new PlanLimits(Map.of(), EnumSet.allOf(PlanCapability.class));
 
-    /** The limits a plan has configured; a feature it has no value for is unlimited. */
-    public static PlanLimits from(Map<PlanFeature, Integer> limits) {
-        return new PlanLimits(limits.get(PlanFeature.MAX_ACTIVE_EVENTS), limits.get(PlanFeature.MAX_TEAMS_PER_EVENT));
+    public PlanLimits {
+        EnumMap<PlanFeature, Integer> limitsCopy = new EnumMap<>(PlanFeature.class);
+        limitsCopy.putAll(limits);
+        EnumSet<PlanCapability> capabilitiesCopy = EnumSet.noneOf(PlanCapability.class);
+        capabilitiesCopy.addAll(capabilities);
+        limits = Collections.unmodifiableMap(limitsCopy);
+        capabilities = Collections.unmodifiableSet(capabilitiesCopy);
     }
 
-    public boolean allowsActiveEvents(long alreadyActive) {
-        return maxActiveEvents == null || alreadyActive < maxActiveEvents;
+    /** The limits and capabilities a plan has configured; a feature it has no value for is unlimited. */
+    public static PlanLimits from(Map<PlanFeature, Integer> limits, Collection<PlanCapability> capabilities) {
+        return new PlanLimits(limits, Set.copyOf(capabilities));
     }
 
-    public boolean allowsTeamsInEvent(long alreadyEnrolled) {
-        return maxTeamsPerEvent == null || alreadyEnrolled < maxTeamsPerEvent;
+    /** The limit of the feature, or null when the plan has none. */
+    public Integer limitOf(PlanFeature feature) {
+        return limits.get(feature);
+    }
+
+    /** Whether one more of the feature fits, given how many are already used. */
+    public boolean allows(PlanFeature feature, long alreadyUsed) {
+        Integer limit = limits.get(feature);
+        return limit == null || alreadyUsed < limit;
+    }
+
+    public boolean includes(PlanCapability capability) {
+        return capabilities.contains(capability);
     }
 }

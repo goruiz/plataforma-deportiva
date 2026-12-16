@@ -29,6 +29,14 @@ public interface UsersJpaRepository
 
     Optional<UsersEntity> findByIdAndDeletedAtIsNull(UUID id);
 
+    // Native on purpose: the count is of one given organization whoever asks, the platform owner included.
+    @Query(value = """
+            SELECT COUNT(DISTINCT u.id) FROM users u
+            JOIN users_roles ur ON ur.id_user = u.id AND ur.deleted_at IS NULL
+            WHERE u.organization_id = :organizationId AND u.deleted_at IS NULL AND ur.id_role = :roleId
+            """, nativeQuery = true)
+    long countActiveWithRoleInOrganization(@Param("organizationId") UUID organizationId, @Param("roleId") UUID roleId);
+
     // Native and scalar on purpose. It runs before the caller is authenticated (the JWT filter), when the organization
     // filter would see nothing, and it must not load the entity: a managed copy would outlive the native updates that
     // move the account to another organization and hand a stale one to whoever reissues the token afterwards.

@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-@Tag(name = "Billing", description = "Plans (Free or Pro) and the payments, registered by the platform owner, that move an organization to Pro")
+@Tag(name = "Billing", description = "Plans (Free, Basic, Pro or League) and the payments, registered by the platform owner, that move an organization to a paid plan")
 @RestController
 @RequestMapping("/billing")
 @RequiredArgsConstructor
@@ -114,7 +114,7 @@ public class BillingController {
         return ResponseEntity.ok(ApiResponse.ok(ownerService.setAccessOverride(organizationId, request)));
     }
 
-    /** Records a payment the owner received by hand (transfer or cash) and adds the days it pays. */
+    /** Activates Pro until a chosen day: a payment the owner received by hand (transfer or cash) or a courtesy. */
     @PreAuthorize(AccessRules.PLATFORM_OWNER_ONLY)
     @PostMapping("/organizations/{organizationId}/manual-payments")
     public ResponseEntity<ApiResponse<OrganizationSubscriptionResponse>> registerManualPayment(
