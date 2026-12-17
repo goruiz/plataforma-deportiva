@@ -15,6 +15,21 @@ CREATE TABLE IF NOT EXISTS billing_plan_term_prices (
     PRIMARY KEY (plan_id, term)
 );
 
+-- Si la tabla ya existía (una base que aplicó una versión anterior), puede traer un CHECK con los plazos de entonces:
+-- los valores válidos los gobierna el enum `BillingTerm` de Java.
+DO $$
+DECLARE
+    old_check RECORD;
+BEGIN
+    FOR old_check IN
+        SELECT c.conname
+        FROM pg_constraint c
+        WHERE c.contype = 'c' AND c.conrelid = 'billing_plan_term_prices'::regclass
+    LOOP
+        EXECUTE format('ALTER TABLE billing_plan_term_prices DROP CONSTRAINT %I', old_check.conname);
+    END LOOP;
+END $$;
+
 INSERT INTO billing_plan_term_prices (plan_id, term, price_cents)
 SELECT p.id, seed.term, seed.price_cents
 FROM billing_plans p

@@ -68,6 +68,21 @@ CREATE TABLE IF NOT EXISTS billing_plan_capabilities (
     PRIMARY KEY (plan_id, capability)
 );
 
+-- Si la tabla ya existía (una base que aplicó una versión anterior de esta migración), puede traer un CHECK con los
+-- valores de entonces y rechazaría ADVANCED_FORMATS: se quita por la misma razón que en el paso 0.
+DO $$
+DECLARE
+    old_check RECORD;
+BEGIN
+    FOR old_check IN
+        SELECT c.conname
+        FROM pg_constraint c
+        WHERE c.contype = 'c' AND c.conrelid = 'billing_plan_capabilities'::regclass
+    LOOP
+        EXECUTE format('ALTER TABLE billing_plan_capabilities DROP CONSTRAINT %I', old_check.conname);
+    END LOOP;
+END $$;
+
 INSERT INTO billing_plan_capabilities (plan_id, capability)
 SELECT p.id, seed.capability
 FROM billing_plans p
