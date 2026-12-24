@@ -3,7 +3,7 @@ name: CI backend
 on:
   pull_request:
   push:
-    branches: [dev, main]
+    branches: [dev, production]
 
 jobs:
   test:
