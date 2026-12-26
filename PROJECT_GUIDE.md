@@ -153,18 +153,12 @@ Los resultados de partido están sujetos a su estado y tiempo: registrar un resu
 
 ## 8. Persistencia y ownership de Flyway
 
-Flyway es el único propietario del esquema y de los datos iniciales. Las migraciones están en `src/main/resources/db/migration/` y actualmente llegan hasta `V9__menu_groups_and_menus_screen.sql`:
+Flyway es el único propietario del esquema y de los datos iniciales. Las migraciones están en `src/main/resources/db/migration/`:
 
-- `V1__migracion_inicial.sql`: esquema base y datos iniciales.
-- `V2__sport_complex_location_menu.sql`: coordenadas de complejos y entrada del menú correspondiente.
-- `V3__organizations.sql`, `V4__owner_and_admin_roles.sql`, `V5__owner_demo_account.sql`: tenancy y roles/cuenta propietaria.
-- `V6__role_menus_screen.sql`, `V7__organizations_screen.sql`: entradas de menú para esas pantallas.
-- `V8__users_list_indexes.sql`: índices de listas de usuarios.
-- `V9__menu_groups_and_menus_screen.sql`: grupos de menú y su administración.
+- `V1__migracion_inicial.sql`: esquema completo, roles, menú, formatos de evento, planes de pago y reglas de partidos. No crea cuentas.
+- `R__initial_platform_owner.sql`: crea el primer propietario con `APP_BOOTSTRAP_OWNER_EMAIL` y `APP_BOOTSTRAP_OWNER_PASSWORD_HASH`.
 
-Para cambiar esquema o seeders, agrega una migración `V{n}__descripcion.sql`; no edites una migración ya aplicada y no crees scripts SQL de instalación ni `CommandLineRunner` para datos. Hibernate tiene `ddl-auto=validate`, no crea/actualiza el esquema. Al inicio Flyway aplica migraciones pendientes y después Hibernate verifica el mapeo. El perfil de producción deshabilita la siembra de usuarios demo; un entorno productivo necesita el procedimiento explícito de creación del primer propietario/admin que use el despliegue.
-
-La migración V1 crea un catálogo de formatos predefinidos y entradas iniciales de navegación, pero no repone automáticamente un dato que alguien haya borrado después de que la migración ya se ejecutó. Los formatos de catálogo globales no llevan organización; las entidades propias de un tenant sí. La columna `organization_id` se añade en V3 para los recursos que pertenecen directamente a una organización.
+Para cambiar esquema o datos, agrega `V2__descripcion.sql` en adelante; no edites una migración aplicada. Una base migrada con las antiguas V1–V50 debe borrar una vez `flyway_schema_history` antes de arrancar.
 
 ## 9. Configuración, secretos y ejecución
 
@@ -177,7 +171,6 @@ Los archivos están en `src/main/resources/application*.properties`; también ha
 - `app.frontend.url`, usada en enlaces de invitación; debe apuntar al frontend correcto en cada entorno.
 - `app.security.admin-role-id` y `app.security.owner-role-id`, UUIDs de roles que deben corresponder a la base y a los clientes.
 - `app.pagination.*`, `app.menu.max-depth`, configuración del partido y `spring.flyway.placeholders.*`.
-- `spring.flyway.placeholders.seed_demo_users`: se siembra en configuración normal y está desactivada en `application-prd.properties`; Flyway es de una sola ejecución por versión, así que cambiarlo más tarde no altera datos ya sembrados.
 
 La dependencia `dotenv-java` aparece en `pom.xml`, pero no se encontró uso de Dotenv en `src/main/java`: no des por hecho que un archivo `.env` se carga automáticamente. Spring Boot sí permite sobreescritura de propiedades por su mecanismo normal; configura los secretos fuera del repositorio y comprueba qué profile/valores efectivos usa cada despliegue, sin poner secretos en comandos compartidos.
 

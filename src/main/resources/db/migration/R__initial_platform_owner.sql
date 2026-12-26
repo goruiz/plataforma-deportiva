@@ -1,8 +1,8 @@
 -- =====================================================================================================================
 -- R · Primer propietario de la plataforma
 --
--- Sin ningún propietario nadie entra al panel ni puede crear organizaciones, y las cuentas demo (V1 y V5) solo existen
--- con `seed_demo_users = true`, es decir, nunca en producción. Esta migración crea al primer propietario con lo que el
+-- Sin ningún propietario nadie entra al panel ni puede crear organizaciones, y V1 no crea ninguna cuenta. Esta
+-- migración crea al primer propietario con lo que el
 -- operador configura al desplegar, sin dejar ninguna contraseña en el repositorio:
 --
 --   APP_BOOTSTRAP_OWNER_EMAIL          correo de la cuenta (se guarda en minúsculas; sin comillas simples)
