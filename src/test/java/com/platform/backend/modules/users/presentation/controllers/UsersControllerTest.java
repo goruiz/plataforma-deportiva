@@ -11,6 +11,7 @@ import com.platform.backend.modules.users.presentation.responses.RegisterRespons
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.exceptions.GlobalException;
 import com.platform.backend.shared.infraestructure.security.password.PasswordPolicy;
+import java.time.LocalDate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -109,6 +110,18 @@ class UsersControllerTest {
                         .content(objectMapper.writeValueAsString(buildRegisterRequest("juan@email.com", "short"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.data.password").exists());
+    }
+
+    @Test
+    void register_whenNoBirthDate_thenReturn400WithFieldError() throws Exception {
+        RegisterRequest request = buildRegisterRequest("juan@email.com", "password123");
+        request.setBirthDate(null);
+
+        mockMvc.perform(post("/users/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.data.birthDate").exists());
     }
 
     @Test
@@ -254,6 +267,7 @@ class UsersControllerTest {
 
     private RegisterRequest buildRegisterRequest(String email, String password) {
         RegisterRequest req = new RegisterRequest();
+        req.setBirthDate(LocalDate.of(1995, 5, 20));
         req.setEmail(email);
         req.setPassword(password);
         return req;

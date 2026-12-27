@@ -72,7 +72,15 @@ public class UsersEntity extends BaseEntity implements HasUniqueField, Organizat
     @Column(name = "birth_date")
     private LocalDate birthDate;
 
+    /** When a minor who needs it declared having a guardian's authorization; null for everyone else. */
+    @JsonIgnore
+    @Column(name = "guardian_consent_at")
+    private LocalDateTime guardianConsentAt;
+
     public UsersEntity() {}
+
+    public LocalDateTime getGuardianConsentAt() { return guardianConsentAt; }
+    public void setGuardianConsentAt(LocalDateTime guardianConsentAt) { this.guardianConsentAt = guardianConsentAt; }
 
     public String getFirstName() { return firstName; }
     public void setFirstName(String firstName) { this.firstName = firstName; }

@@ -27,6 +27,7 @@ import com.platform.backend.modules.users.presentation.requests.ResetPasswordReq
 import com.platform.backend.modules.users.presentation.requests.UpdateProfileRequest.UpdateProfileRequest;
 import com.platform.backend.modules.users.presentation.responses.AuthResponse.AuthResponse;
 import com.platform.backend.modules.users.presentation.responses.RegisterResponse.RegisterResponse;
+import com.platform.backend.shared.infraestructure.config.AccountAgePolicy;
 import com.platform.backend.shared.infraestructure.config.PersonalDataValidator;
 import com.platform.backend.shared.infraestructure.email.EmailService;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -53,6 +55,7 @@ import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 
@@ -81,6 +84,7 @@ class UsersServiceTest {
     @Mock private EmailService emailService;
     @Mock private IEmailVerificationService emailVerificationService;
     @Mock private PersonalDataValidator personalDataValidator;
+    @Spy private AccountAgePolicy accountAgePolicy = new AccountAgePolicy(13, 15);
     @Mock private IAccountCapabilitiesService accountCapabilitiesService;
 
     @InjectMocks
@@ -109,6 +113,32 @@ class UsersServiceTest {
         usersEntity.setUsername("jperez");
         usersEntity.setPassword("hashed_password");
         ReflectionTestUtils.setField(usersAuthService, "passwordResetExpirationMinutes", 30L);
+    }
+
+    // ─── account age ──────────────────────────────────────────────────────────
+
+    @Test
+    void register_whenUnderTheMinimumAge_thenNothingIsSaved() {
+        registerRequest.setBirthDate(LocalDate.now().minusYears(12));
+
+        assertThatThrownBy(() -> usersAuthService.register(registerRequest))
+                .isInstanceOf(FieldValidationException.class);
+
+        verify(userRepository, never()).save(any());
+        verify(playerRepository, never()).save(any());
+    }
+
+    @Test
+    void register_whenAMinorDeclaresAGuardianAuthorization_thenItsDateIsRecorded() {
+        registerRequest.setBirthDate(LocalDate.now().minusYears(14));
+        registerRequest.setGuardianConsent(true);
+        when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
+        when(userRepository.save(usersEntity)).thenReturn(usersEntity);
+        when(jwtService.generateToken(anyMap(), eq("juan@email.com"))).thenReturn("jwt-token");
+
+        usersAuthService.register(registerRequest);
+
+        assertThat(usersEntity.getGuardianConsentAt()).isNotNull();
     }
 
     // ─── register ───────────────────────────────────────────────────────────────

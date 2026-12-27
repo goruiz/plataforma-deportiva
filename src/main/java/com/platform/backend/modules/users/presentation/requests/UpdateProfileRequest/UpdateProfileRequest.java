@@ -31,4 +31,7 @@ public class UpdateProfileRequest {
     /** Null leaves it as it was. */
     @Past
     private LocalDate birthDate;
+
+    /** The minor declares having a parent's or legal guardian's authorization; only asked below a certain age. */
+    private Boolean guardianConsent;
 }

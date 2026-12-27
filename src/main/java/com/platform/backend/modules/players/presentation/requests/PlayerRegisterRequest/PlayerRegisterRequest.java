@@ -1,5 +1,6 @@
 package com.platform.backend.modules.players.presentation.requests.PlayerRegisterRequest;
 
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Past;
@@ -43,6 +44,10 @@ public class PlayerRegisterRequest {
     @Size(max = 10)
     private String gender;
 
+    @NotNull
     @Past
     private LocalDate birthDate;
+
+    /** The minor declares having a parent's or legal guardian's authorization; only asked below a certain age. */
+    private Boolean guardianConsent;
 }

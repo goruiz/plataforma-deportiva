@@ -144,7 +144,7 @@ public class PlayersService implements IPlayersService {
             team.requireActive();
         }
         PlayersEntity player = registerAccountWithPlayer(request.getEmail(), request.getPassword(),
-                request.getFirstName(), request.getLastName(), null, null, false);
+                request.getFirstName(), request.getLastName(), null, null, null, false);
         player.setPhone(request.getPhone());
         player.setProfilePhotoUrl(request.getProfilePhotoUrl());
         PlayersEntity saved = playerRepository.save(player);
@@ -170,6 +170,7 @@ public class PlayersService implements IPlayersService {
 
         PlayersEntity player = registerAccountWithPlayer(request.getEmail(), request.getPassword(),
                 request.getFirstName(), request.getLastName(), request.getGender(), request.getBirthDate(),
+                request.getGuardianConsent(),
                 isInvitedEmail(invitation, request.getEmail()));
         player.setPhone(request.getPhone());
         player.setProfilePhotoUrl(request.getProfilePhotoUrl());
@@ -225,7 +226,8 @@ public class PlayersService implements IPlayersService {
      * player with the same email; the caller then completes that player (phone, photo, team).
      */
     private PlayersEntity registerAccountWithPlayer(String email, String password, String firstName, String lastName,
-                                                    String gender, LocalDate birthDate, boolean emailVerified) {
+                                                    String gender, LocalDate birthDate, Boolean guardianConsent,
+                                                    boolean emailVerified) {
         RegisterRequest account = new RegisterRequest();
         account.setEmail(email);
         account.setPassword(password);
@@ -233,6 +235,7 @@ public class PlayersService implements IPlayersService {
         account.setLastName(lastName);
         account.setGender(gender);
         account.setBirthDate(birthDate);
+        account.setGuardianConsent(guardianConsent);
         if (emailVerified) {
             usersAuthService.registerVerified(account);
         } else {

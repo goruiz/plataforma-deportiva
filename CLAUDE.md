@@ -428,3 +428,10 @@ Los 11 módulos tienen las 4 capas con código real (las carpetas vacías de `te
 17. Suspender una organización no cierra las sesiones ya abiertas: el JWT no se revalida y dura 24 h.
 18. Fuera de la lista de usuarios, todo listado sigue devolviendo **todas** las filas sin paginar, y `GET /users-roles` (las asignaciones de todos los usuarios, que el panel ya no usa) crece con las cuentas: paginarlos (o retirarlo) antes de que haya muchísimos datos. En la lista de usuarios, contar y las páginas muy profundas crecen linealmente con las cuentas (ver «Lista de usuarios»).
 19. Foto de perfil, asistencia y horarios de cancha (V25): la foto se guarda sin redimensionar y dentro de la base (el cliente debe reducirla antes de enviarla), `GET /players/{id}/photo` exige JWT (el panel Angular no puede mostrarla con un `<img>`), `matchesPlayed` es una aproximación porque no se guarda cuándo un jugador entró a su equipo, y los horarios de una cancha salen de una ventana común a toda la plataforma y de los partidos (sin horarios propios por cancha ni gestión en el panel). La asistencia no avisa a nadie ni limita cuántos pueden confirmar.
+
+## Edad mínima de las cuentas (2026-12-27)
+
+- `AccountAgePolicy` (`app.accounts.minimum-age` = 13, `app.accounts.guardian-consent-age` = 15): nadie bajo la mínima tiene cuenta y, bajo la segunda, hay que mandar `guardianConsent: true`. Rechazos 400 en `birthDate`: `BELOW_MINIMUM_AGE` y `GUARDIAN_CONSENT_REQUIRED`. La fecha en que se declaró queda en `users.guardian_consent_at` (`V2`).
+- `birthDate` es obligatorio en `POST /users/auth/register` y `POST /players/auth/register`. Las cuentas que crea el panel (`POST /users`, `POST /players`) no la piden.
+- La app repite las dos edades (`AppConstants`): si cambian aquí, cambian allá.
+- Que el correo de verificación no salga **no deshace el registro**: `sendVerificationLink` lleva `noRollbackFor = EmailDeliveryException.class` (el reenvío sí responde con error).

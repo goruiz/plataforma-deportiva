@@ -31,6 +31,7 @@ import com.platform.backend.modules.users.presentation.responses.RegisterRespons
 import com.platform.backend.modules.users.presentation.responses.UserResponse.UserResponse;
 import com.platform.backend.modules.users.presentation.responses.UpdateProfileResponse.UpdateProfileResponse;
 import com.platform.backend.shared.domain.utils.EmailNormalizer;
+import com.platform.backend.shared.infraestructure.config.AccountAgePolicy;
 import com.platform.backend.shared.infraestructure.config.PersonalDataValidator;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.email.EmailService;
@@ -52,6 +53,7 @@ import org.springframework.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -78,6 +80,7 @@ public class UsersAuthService implements IUsersAuthService {
     private final EmailService emailService;
     private final IEmailVerificationService emailVerificationService;
     private final PersonalDataValidator personalDataValidator;
+    private final AccountAgePolicy accountAgePolicy;
     private final IAccountCapabilitiesService accountCapabilitiesService;
 
     @Value("${app.security.password-reset-expiration-minutes:30}")
@@ -122,7 +125,10 @@ public class UsersAuthService implements IUsersAuthService {
             throw new DataIntegrityViolationException("Email already in use");
         }
         personalDataValidator.requireValid(registerRequest.getGender(), registerRequest.getBirthDate());
+        boolean hasGuardianConsent = Boolean.TRUE.equals(registerRequest.getGuardianConsent());
+        accountAgePolicy.requireAllowed(registerRequest.getBirthDate(), hasGuardianConsent);
         UsersEntity newUser = userMapper.toEntity(registerRequest);
+        recordGuardianConsent(newUser, registerRequest.getBirthDate());
         newUser.setEmail(email);
         newUser.setPassword(passwordEncoder.encode(registerRequest.getPassword()));
         if (emailVerified) {
@@ -132,6 +138,13 @@ public class UsersAuthService implements IUsersAuthService {
         assignMobileUserRole(savedUser);
         playerRepository.save(buildPlayerOf(savedUser));
         return savedUser;
+    }
+
+    /** Only after the age was accepted: whoever needs an authorization and got here declared having it. */
+    private void recordGuardianConsent(UsersEntity user, LocalDate birthDate) {
+        if (user.getGuardianConsentAt() == null && accountAgePolicy.needsGuardianConsent(birthDate)) {
+            user.setGuardianConsentAt(LocalDateTime.now());
+        }
     }
 
     private void sendVerificationLinkWithoutFailing(UsersEntity user) {
@@ -302,6 +315,10 @@ public class UsersAuthService implements IUsersAuthService {
         UsersEntity user = userRepository.findActiveByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("User not found"));
         personalDataValidator.requireValid(request.getGender(), request.getBirthDate());
+        // An authorization given before still stands: it is not asked for again on every edit.
+        boolean hasGuardianConsent = user.getGuardianConsentAt() != null || Boolean.TRUE.equals(request.getGuardianConsent());
+        accountAgePolicy.requireAllowed(request.getBirthDate(), hasGuardianConsent);
+        recordGuardianConsent(user, request.getBirthDate());
         userMapper.updateEntity(user, request);
         UsersEntity saved = userRepository.save(user);
         syncPlayerProfile(saved);

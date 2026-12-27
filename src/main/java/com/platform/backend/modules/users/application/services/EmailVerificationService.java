@@ -9,6 +9,7 @@ import com.platform.backend.modules.users.domain.irepositories.IUserRepository;
 import com.platform.backend.modules.users.presentation.requests.VerifyEmailRequest.VerifyEmailRequest;
 import com.platform.backend.shared.domain.exception.AccessError;
 import com.platform.backend.shared.domain.utils.EmailNormalizer;
+import com.platform.backend.shared.infraestructure.email.EmailDeliveryException;
 import com.platform.backend.shared.infraestructure.email.EmailService;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.security.token.OpaqueTokens;
@@ -35,7 +36,8 @@ public class EmailVerificationService implements IEmailVerificationService {
     private long expirationHours;
 
     @Override
-    @Transactional
+    // A failed delivery must not doom the registration that asked for the link: it catches the exception and goes on.
+    @Transactional(noRollbackFor = EmailDeliveryException.class)
     public void sendVerificationLink(UsersEntity user) {
         tokenRepository.deleteExpiredBefore(LocalDateTime.now());
         tokenRepository.deleteByUserId(user.getId());

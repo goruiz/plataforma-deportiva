@@ -9,5 +9,11 @@ public enum PersonalDataError {
     INVALID_GENDER,
 
     /** The birth date is in the future, or makes the person older than anyone can be. */
-    INVALID_BIRTH_DATE
+    INVALID_BIRTH_DATE,
+
+    /** Younger than the age an account can be held at ({@code AccountAgePolicy}). */
+    BELOW_MINIMUM_AGE,
+
+    /** A minor who needs a parent's or legal guardian's authorization did not declare having it. */
+    GUARDIAN_CONSENT_REQUIRED
 }

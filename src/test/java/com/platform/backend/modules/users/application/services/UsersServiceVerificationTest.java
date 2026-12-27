@@ -19,6 +19,7 @@ import com.platform.backend.modules.users.presentation.responses.AuthResponse.Au
 import com.platform.backend.modules.users.presentation.responses.RegisterResponse.RegisterResponse;
 import com.platform.backend.modules.users.presentation.responses.UserResponse.UserResponse;
 import com.platform.backend.shared.infraestructure.email.EmailDeliveryException;
+import com.platform.backend.shared.infraestructure.config.AccountAgePolicy;
 import com.platform.backend.shared.infraestructure.config.PersonalDataValidator;
 import com.platform.backend.shared.infraestructure.email.EmailService;
 import com.platform.backend.shared.infraestructure.security.jwt.JwtService;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -67,6 +69,7 @@ class UsersServiceVerificationTest {
     @Mock private EmailService emailService;
     @Mock private IEmailVerificationService emailVerificationService;
     @Mock private PersonalDataValidator personalDataValidator;
+    @Spy private AccountAgePolicy accountAgePolicy = new AccountAgePolicy(13, 15);
     @Mock private IAccountCapabilitiesService accountCapabilitiesService;
 
     @InjectMocks
