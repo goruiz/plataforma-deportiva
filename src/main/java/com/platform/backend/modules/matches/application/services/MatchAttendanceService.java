@@ -14,7 +14,6 @@ import com.platform.backend.modules.matches.presentation.responses.MatchAttendan
 import com.platform.backend.modules.players.domain.entities.PlayersEntity;
 import com.platform.backend.modules.players.domain.irepositories.IPlayerRepository;
 import com.platform.backend.modules.players.domain.irepositories.ITeamMemberRepository;
-import com.platform.backend.modules.teams.domain.entities.TeamsEntity;
 import com.platform.backend.shared.domain.utils.EmailNormalizer;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.security.CurrentCaller;

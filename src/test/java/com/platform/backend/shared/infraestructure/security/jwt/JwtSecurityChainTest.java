@@ -61,7 +61,6 @@ class JwtSecurityChainTest {
 
     @Value("${jwt.secret}") private String jwtSecret;
     @Autowired private WebApplicationContext webApplicationContext;
-    @Autowired private JwtService jwtService;
     @Autowired private StubWebConfig.SwitchableSessionChecker sessionChecker;
 
     private MockMvc mockMvc;

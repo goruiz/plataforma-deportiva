@@ -404,7 +404,7 @@ class MatchDisputesServiceTest {
         assertThat(service.getMine()).isEmpty();
         service.getByMatch(MATCH_ID);
 
-        ArgumentCaptor<List<MatchDisputesEntity>> shown = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<MatchDisputesEntity>> shown = ArgumentCaptor.captor();
         // getMine() answers at once with nothing; only the match's list went through the assembler, and it is empty.
         verify(assembler).toResponses(shown.capture());
         assertThat(shown.getValue()).isEmpty();
@@ -432,7 +432,7 @@ class MatchDisputesServiceTest {
 
         service.getByMatch(MATCH_ID);
 
-        ArgumentCaptor<List<MatchDisputesEntity>> shown = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<MatchDisputesEntity>> shown = ArgumentCaptor.captor();
         verify(assembler).toResponses(shown.capture());
         assertThat(shown.getValue()).containsExactly(own);
     }

@@ -105,7 +105,8 @@ public class PlanOverageRepository implements IPlanOverageRepository {
     private List<UUID> idsOf(String sql, Map<String, Object> parameters) {
         var query = entityManager.createNativeQuery(sql);
         parameters.forEach(query::setParameter);
-        return query.getResultList().stream().map(UUID.class::cast).toList();
+        List<?> rows = query.getResultList();
+        return rows.stream().map(UUID.class::cast).toList();
     }
 
     private Optional<UUID> firstIdOf(String sql, UUID id) {

@@ -15,7 +15,6 @@ import com.platform.backend.modules.matches.presentation.requests.CreateMatchEve
 import com.platform.backend.modules.matches.presentation.requests.UpdateMatchEventRequest.UpdateMatchEventRequest;
 import com.platform.backend.modules.matches.presentation.responses.MatchEventResponse.MatchEventResponse;
 import com.platform.backend.modules.players.application.services.PlayerEligibilityPolicy;
-import com.platform.backend.modules.players.domain.entities.PlayersEntity;
 import com.platform.backend.modules.players.domain.irepositories.IPlayerRepository;
 import com.platform.backend.modules.players.domain.irepositories.ITeamMemberRepository;
 import com.platform.backend.modules.teams.domain.irepositories.ITeamRepository;
