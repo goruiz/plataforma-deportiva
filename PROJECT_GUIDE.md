@@ -7,7 +7,7 @@ Esta guía describe el comportamiento que existe en el código y la configuraci�
 
 ## 1. Qué es y qué no es
 
-Este proyecto es el monolito modular que expone la API REST común de la plataforma deportiva. Lo consumen el panel de administración Angular y la aplicación móvil Flutter; la base de datos de aplicación es PostgreSQL. La aplicación arranca en [`BackendApplication.java`](src/main/java/com/platform/backend/BackendApplication.java) y aplica el prefijo HTTP `/api` mediante `server.servlet.context-path`.
+Este proyecto es el monolito modular que expone la API REST común de De Rebote. Lo consumen el panel de administración Angular y la aplicación móvil Flutter; la base de datos de aplicación es PostgreSQL. La aplicación arranca en [`BackendApplication.java`](src/main/java/com/platform/backend/BackendApplication.java) y aplica el prefijo HTTP `/api` mediante `server.servlet.context-path`.
 
 La propuesta técnica antigua y algunos archivos de documentación interna describen módulos como reportes, rankings, auditoría, o permisos detallados que no forman parte del backend implementado. El código actual sí contiene CRUD de permisos, pero el resto de la aplicación no los usa para autorizar operaciones. No deduzcas la existencia de funciones productivas a partir de esos documentos: revisa los controladores y Swagger/OpenAPI.
 

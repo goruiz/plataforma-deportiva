@@ -37,7 +37,7 @@ class EmailServiceTest {
     void setUp() {
         ReflectionTestUtils.setField(emailService, "fromEmail", "no-reply@example.com");
         ReflectionTestUtils.setField(emailService, "frontendUrl", "https://app.example.com/");
-        ReflectionTestUtils.setField(emailService, "mobileDeepLinkScheme", "sportplatform");
+        ReflectionTestUtils.setField(emailService, "mobileDeepLinkScheme", "derebote");
         ReflectionTestUtils.setField(emailService, "passwordResetExpirationMinutes", 30L);
         ReflectionTestUtils.setField(emailService, "emailVerificationExpirationHours", 48L);
         when(mailSender.createMimeMessage()).thenAnswer(invocation -> new MimeMessage((Session) null));

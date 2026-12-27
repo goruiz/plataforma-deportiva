@@ -27,7 +27,7 @@ public class EmailService {
     @Value("${app.frontend.url}")
     private String frontendUrl;
 
-    @Value("${app.mobile.deep-link-scheme:sportplatform}")
+    @Value("${app.mobile.deep-link-scheme:derebote}")
     private String mobileDeepLinkScheme;
 
     @Value("${app.security.password-reset-expiration-minutes:30}")
