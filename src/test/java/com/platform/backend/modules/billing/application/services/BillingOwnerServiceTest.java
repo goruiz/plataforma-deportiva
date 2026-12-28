@@ -53,6 +53,37 @@ class BillingOwnerServiceTest {
     @Mock private IPlanCatalogService planCatalogService;
     @Mock private SubscriptionService subscriptionService;
 
+    private static final int CUSTOM_TEAMS = 900;
+
+    @Test
+    void registerManualPayment_whenTheQuotedPlanHasNoTeams_thenRefuseIt() {
+        RegisterManualPaymentRequest request = new RegisterManualPaymentRequest(
+                "CUSTOM", "TRANSFER", PRICE_CENTS, LocalDate.now().plusDays(60), null, null);
+
+        assertThatThrownBy(() -> service.registerManualPayment(organizationId, request))
+                .isInstanceOf(FieldValidationException.class)
+                .hasMessageContaining(BillingError.TEAM_LIMIT_OUT_OF_RANGE.name());
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void registerManualPayment_whenTheQuotedPlanIsActivated_thenItsTeamsAreKept() {
+        service.registerManualPayment(organizationId, new RegisterManualPaymentRequest(
+                "CUSTOM", "TRANSFER", PRICE_CENTS, LocalDate.now().plusDays(60), null, CUSTOM_TEAMS));
+
+        assertThat(subscription.getCoveredPlan()).isEqualTo(PlanTier.CUSTOM);
+        assertThat(subscription.getCustomTeamLimit()).isEqualTo(CUSTOM_TEAMS);
+    }
+
+    @Test
+    void registerManualPayment_whenAnotherPlanIsActivated_thenTheAgreedTeamsAreForgotten() {
+        subscription.setCustomTeamLimit(CUSTOM_TEAMS);
+
+        service.registerManualPayment(organizationId, request("TRANSFER", PRICE_CENTS, LocalDate.now().plusDays(60), null));
+
+        assertThat(subscription.getCustomTeamLimit()).isNull();
+    }
+
     private BillingOwnerService service;
     private OrganizationSubscriptionEntity subscription;
     private final UUID organizationId = UUID.randomUUID();
@@ -91,7 +122,7 @@ class BillingOwnerServiceTest {
 
     private static RegisterManualPaymentRequest requestForPlan(String plan, String method, Integer amountCents,
                                                                LocalDate until, String note) {
-        return new RegisterManualPaymentRequest(plan, method, amountCents, until, note);
+        return new RegisterManualPaymentRequest(plan, method, amountCents, until, note, null);
     }
 
     private static LocalDate inDays(int days) {

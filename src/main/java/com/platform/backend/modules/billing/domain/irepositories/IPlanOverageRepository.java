@@ -1,5 +1,6 @@
 package com.platform.backend.modules.billing.domain.irepositories;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +16,12 @@ public interface IPlanOverageRepository {
     record OngoingEvent(UUID id, String formatStructure) {}
 
     List<OngoingEvent> findOngoingEventsOldestFirst(UUID organizationId);
+
+    /** The active teams of the organization, oldest first. */
+    List<UUID> findActiveTeamIdsOldestFirst(UUID organizationId);
+
+    /** The registrations of the event that belong to any of the teams. */
+    List<UUID> findRegistrationIdsOfTeams(UUID eventId, Collection<UUID> teamIds);
 
     List<UUID> findAdministratorIdsOldestFirst(UUID organizationId, UUID administratorRoleId);
 

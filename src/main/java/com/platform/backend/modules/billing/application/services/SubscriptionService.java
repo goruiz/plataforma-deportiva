@@ -5,6 +5,7 @@ import com.platform.backend.modules.billing.application.iservices.ISubscriptionS
 import com.platform.backend.modules.billing.domain.entities.BillingPlanEntity;
 import com.platform.backend.modules.billing.domain.entities.OrganizationSubscriptionEntity;
 import com.platform.backend.modules.billing.domain.enums.AccessOverride;
+import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.irepositories.ISubscriptionRepository;
@@ -51,12 +52,21 @@ public class SubscriptionService implements ISubscriptionService {
 
     @Transactional
     @Override
+    public Integer customTeamLimitOf(UUID organizationId) {
+        return findOrCreate(organizationId).getCustomTeamLimit();
+    }
+
+    @Transactional
+    @Override
     public MySubscriptionResponse getMine() {
         UUID organizationId = requireCallerOrganization();
         LocalDateTime now = now();
         OrganizationSubscriptionEntity subscription = findOrCreate(organizationId);
         SubscriptionAccess access = accessCalculator.evaluate(subscription, now);
         PlanLimits limits = planCatalogService.limitsOf(access.plan());
+        if (access.plan() == PlanTier.CUSTOM) {
+            limits = limits.withLimit(PlanFeature.MAX_TEAMS, subscription.getCustomTeamLimit());
+        }
         return new MySubscriptionResponse(access.plan(), access.state(), subscription.getTrialEndsAt(),
                 subscription.getPaidUntil(), access.coveredUntil(), access.graceEndsAt(),
                 daysLeft(access.coveredUntil(), now), limitEntries(limits),
@@ -72,9 +82,9 @@ public class SubscriptionService implements ISubscriptionService {
                 .toList();
     }
 
-    /** What a period of the plan costs; the free plan has no price. */
+    /** What a period of the plan costs; the free and the quoted plans have no published price. */
     private PriceResponse priceOf(PlanTier plan) {
-        if (!plan.isPaid()) {
+        if (!plan.hasListPrice()) {
             return null;
         }
         BillingPlanEntity paidPlan = planCatalogService.paidPlan(plan);

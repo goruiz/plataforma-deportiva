@@ -77,6 +77,7 @@ class UsersManagementServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private TemporaryPasswordGenerator temporaryPasswordGenerator;
     @Mock private EmailService emailService;
+    @Mock private AppUserRoleAssigner appUserRoleAssigner;
 
     @InjectMocks
     private UsersManagementService usersManagementService;
@@ -182,6 +183,8 @@ class UsersManagementServiceTest {
         when(userMapper.toUserResponse(userEntity)).thenReturn(userResponse);
 
         UserResponse createdUser = usersManagementService.createUser(request);
+
+        verify(appUserRoleAssigner).assignTo(any(UsersEntity.class));
 
         assertThat(createdUser).isSameAs(userResponse);
         assertThat(userEntity.getPassword()).isEqualTo(ENCODED_PASSWORD);

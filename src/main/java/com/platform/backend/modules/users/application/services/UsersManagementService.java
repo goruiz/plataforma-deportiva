@@ -60,6 +60,7 @@ public class UsersManagementService implements IUsersManagementService {
     private final TemporaryPasswordGenerator temporaryPasswordGenerator;
     private final EmailService emailService;
     private final IPlanOverageService planOverageService;
+    private final AppUserRoleAssigner appUserRoleAssigner;
 
     @Value("${app.security.admin-role-id:}")
     private String adminRoleId;
@@ -140,6 +141,7 @@ public class UsersManagementService implements IUsersManagementService {
         user.setEmailVerifiedAt(LocalDateTime.now());
         user.setPassword(passwordEncoder.encode(temporaryPassword));
         UsersEntity savedUser = userRepository.save(user);
+        appUserRoleAssigner.assignTo(savedUser);
 
         emailService.sendUserCreatedWithTemporaryPassword(
                 savedUser.getEmail(), savedUser.getFirstName(), temporaryPassword);

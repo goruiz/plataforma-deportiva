@@ -12,4 +12,5 @@ public record OrganizationSubscriptionResponse(UUID organizationId, String organ
                                                SubscriptionState state, LocalDateTime trialEndsAt,
                                                LocalDateTime paidUntil, LocalDateTime coveredUntil,
                                                LocalDateTime graceEndsAt, AccessOverride accessOverride,
-                                               String overrideNote, LocalDateTime lastPaidAt) {}
+                                               String overrideNote, LocalDateTime lastPaidAt,
+                                               Integer customTeamLimit) {}

@@ -40,6 +40,8 @@ class TeamsServiceTest {
     @Mock private ITeamRepository teamRepository;
     @Mock private ICategoryRepository categoryRepository;
     @Mock private TeamMapper teamMapper;
+    @Mock private com.platform.backend.modules.billing.application.iservices.IPlanLimitsService planLimitsService;
+    @Mock private com.platform.backend.modules.billing.application.iservices.IPlanOverageService planOverageService;
 
     @InjectMocks
     private TeamsService teamsService;

@@ -1,6 +1,7 @@
 package com.platform.backend.modules.teams.infrastructure.persistence.repositories;
 
 import com.platform.backend.modules.teams.domain.entities.TeamsEntity;
+import com.platform.backend.modules.teams.domain.enums.TeamStatus;
 import com.platform.backend.modules.teams.domain.irepositories.ITeamRepository;
 import com.platform.backend.modules.teams.infrastructure.persistence.jpa.TeamsJpaRepository;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,12 @@ public class TeamRepository implements ITeamRepository {
     @Override
     public Optional<TeamsEntity> findActiveByJoinCode(String joinCode) {
         return teamsJpaRepository.findActiveByJoinCodeInAnyOrganization(joinCode);
+    }
+
+    @Override
+    public long countActiveByOrganizationId(UUID organizationId) {
+        return teamsJpaRepository.countByOrganizationIdAndStatusNotAndDeletedAtIsNull(
+                organizationId, TeamStatus.INACTIVE.name());
     }
 
     @Override

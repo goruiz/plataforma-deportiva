@@ -33,6 +33,8 @@ public interface TeamsJpaRepository extends TenantScopedJpaRepository<TeamsEntit
 
     boolean existsByOrganizationIdAndDeletedAtIsNull(UUID organizationId);
 
+    long countByOrganizationIdAndStatusNotAndDeletedAtIsNull(UUID organizationId, String status);
+
     @Query("SELECT t FROM TeamsEntity t WHERE t.id IN :ids AND t.deletedAt IS NULL")
     List<TeamsEntity> findAllActiveByIds(@Param("ids") Collection<UUID> ids);
 

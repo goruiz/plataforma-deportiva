@@ -34,6 +34,9 @@ public interface ITeamRepository {
 
     boolean existsActiveByOrganizationId(UUID organizationId);
 
+    /** The teams of the organization that are neither deleted nor switched off, which is what a plan counts. */
+    long countActiveByOrganizationId(UUID organizationId);
+
     void delete(TeamsEntity team);
 
     void hardDelete(TeamsEntity team);

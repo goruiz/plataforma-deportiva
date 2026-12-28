@@ -13,6 +13,9 @@ public interface ISubscriptionService {
     /** The plan the organization has at this very moment. */
     SubscriptionAccess accessOf(UUID organizationId);
 
+    /** The teams agreed with the organization for the quoted plan, or null when none were. */
+    Integer customTeamLimitOf(UUID organizationId);
+
     /** The plan of the caller's organization; a caller without one (the platform owner) is refused. */
     MySubscriptionResponse getMine();
 }

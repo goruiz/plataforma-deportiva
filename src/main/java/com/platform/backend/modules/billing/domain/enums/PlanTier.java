@@ -8,10 +8,19 @@ public enum PlanTier {
     FREE,
     BASIC,
     PRO,
-    LEAGUE;
+    LEAGUE,
+    NATIONAL,
+    NATIONAL_PLUS,
+    /** Quoted to each organization: it has no list price and its teams are agreed when it is activated. */
+    CUSTOM;
 
     /** Whether the plan is bought with a payment (it has a price and a period). */
     public boolean isPaid() {
         return this != FREE;
+    }
+
+    /** Whether the plan has a published price; a quoted plan is paid but its amount is agreed case by case. */
+    public boolean hasListPrice() {
+        return isPaid() && this != CUSTOM;
     }
 }

@@ -85,8 +85,8 @@ public class PlanCatalogService implements IPlanCatalogService {
         BillingPlanEntity plan = requirePlan(tier);
         Map<PlanFeature, Integer> limits = validatedLimits(request.limits());
         Set<PlanCapability> capabilities = validatedCapabilities(request.capabilities());
-        Map<BillingTerm, Integer> termPrices = tier.isPaid() ? validatedTermPrices(request.termPrices()) : null;
-        if (tier.isPaid()) {
+        Map<BillingTerm, Integer> termPrices = tier.hasListPrice() ? validatedTermPrices(request.termPrices()) : null;
+        if (tier.hasListPrice()) {
             applyPaidTerms(plan, request);
             replaceTermPrices(plan, termPrices);
         }
@@ -99,7 +99,7 @@ public class PlanCatalogService implements IPlanCatalogService {
         return toOffer(planRepository.save(plan));
     }
 
-    /** Only a paid plan has a price; the free plan keeps costing nothing whatever the request says. */
+    /** Only a plan with a list price takes one; the free and the quoted plans ignore what the request says. */
     private void applyPaidTerms(BillingPlanEntity plan, UpdatePlanRequest request) {
         if (request.priceCents() == null || request.priceCents() < 1 || request.priceCents() > MAX_PRICE_CENTS) {
             throw new FieldValidationException(PRICE_FIELD, BillingError.PRICE_OUT_OF_RANGE.name());
@@ -194,7 +194,7 @@ public class PlanCatalogService implements IPlanCatalogService {
                 .map(entry -> new PlanLimitEntryResponse(entry.getKey(), entry.getValue()))
                 .toList();
         List<PlanCapability> capabilities = plan.getCapabilities().stream().sorted().toList();
-        PriceResponse price = plan.getTier().isPaid()
+        PriceResponse price = plan.getTier().hasListPrice()
                 ? PriceResponse.of(plan)
                 : null;
         return new PlanOfferResponse(plan.getTier(), plan.getName(), plan.getDescription(), limits, capabilities, price);

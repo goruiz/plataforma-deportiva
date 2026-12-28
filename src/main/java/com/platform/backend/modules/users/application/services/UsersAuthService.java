@@ -9,9 +9,7 @@ import com.platform.backend.modules.users.application.iservices.IEmailVerificati
 import com.platform.backend.modules.users.application.iservices.IUsersAuthService;
 import com.platform.backend.modules.users.application.mappers.UserMapper;
 import com.platform.backend.modules.users.domain.entities.UsersEntity;
-import com.platform.backend.modules.users.domain.entities.UsersRolesEntity;
 import com.platform.backend.modules.users.domain.entities.PasswordResetTokenEntity;
-import com.platform.backend.modules.users.domain.irepositories.IRoleRepository;
 import com.platform.backend.modules.users.domain.irepositories.IUserRepository;
 import com.platform.backend.modules.users.domain.irepositories.IPasswordResetTokenRepository;
 import com.platform.backend.modules.users.domain.irepositories.IUsersRolesRepository;
@@ -69,7 +67,6 @@ public class UsersAuthService implements IUsersAuthService {
     private final IUserRepository userRepository;
     private final IPlayerRepository playerRepository;
     private final IUsersRolesRepository usersRolesRepository;
-    private final IRoleRepository roleRepository;
     private final IOrganizationRepository organizationRepository;
     private final PlatformOwnerRole platformOwnerRole;
     private final UserMapper userMapper;
@@ -82,6 +79,7 @@ public class UsersAuthService implements IUsersAuthService {
     private final PersonalDataValidator personalDataValidator;
     private final AccountAgePolicy accountAgePolicy;
     private final IAccountCapabilitiesService accountCapabilitiesService;
+    private final AppUserRoleAssigner appUserRoleAssigner;
 
     @Value("${app.security.password-reset-expiration-minutes:30}")
     private long passwordResetExpirationMinutes;
@@ -89,8 +87,6 @@ public class UsersAuthService implements IUsersAuthService {
     @Value("${app.security.admin-role-id:}")
     private String adminRoleId;
 
-    @Value("${app.security.mobile-user-role-id:}")
-    private String mobileUserRoleId;
 
     /**
      * Whoever registers in the app is an account (to sign in) and a player (to belong to a team) at once, with the same
@@ -135,7 +131,7 @@ public class UsersAuthService implements IUsersAuthService {
             newUser.setEmailVerifiedAt(LocalDateTime.now());
         }
         UsersEntity savedUser = userRepository.save(newUser);
-        assignMobileUserRole(savedUser);
+        appUserRoleAssigner.assignTo(savedUser);
         playerRepository.save(buildPlayerOf(savedUser));
         return savedUser;
     }
@@ -156,23 +152,6 @@ public class UsersAuthService implements IUsersAuthService {
         }
     }
 
-    /**
-     * The menu is granted by role and an account with none sees it empty, so everyone who registers is a mobile-app user
-     * (app.security.mobile-user-role-id, seeded by V13 with the app's menu).
-     */
-    private void assignMobileUserRole(UsersEntity user) {
-        if (!StringUtils.hasText(mobileUserRoleId)) {
-            return;
-        }
-        UUID roleId = UUID.fromString(mobileUserRoleId);
-        roleRepository.findActiveById(roleId).ifPresentOrElse(role -> {
-            UsersRolesEntity assignment = new UsersRolesEntity();
-            assignment.setUser(user);
-            assignment.setRole(role);
-            usersRolesRepository.save(assignment);
-        }, () -> LOGGER.warn("The mobile user role {} does not exist: account {} registers without a role", roleId, user.getId()));
-    }
-
     @Override
     public AuthResponse login(LoginRequest loginRequest) {
         String email = EmailNormalizer.normalize(loginRequest.getEmail());
@@ -189,8 +168,21 @@ public class UsersAuthService implements IUsersAuthService {
         boolean isAdmin = isPlatformOwner || hasAdminRole(user);
         enforceClientTypeAccess(loginRequest.getClientType(), isAdmin);
         enforceOrganizationAccess(loginRequest.getClientType(), user, isPlatformOwner);
+        if (loginRequest.getClientType() == ClientType.MOBILE_APP) {
+            ensurePlayerOf(user);
+        }
 
         return issueSession(user, loginRequest.getClientType(), isAdmin, isPlatformOwner);
+    }
+
+    /**
+     * Registering creates the player, so an account made in the panel has none: it could not join any team, nor register,
+     * as its email is taken. Coming in as a player gives it one. A player that was deleted stays deleted.
+     */
+    private void ensurePlayerOf(UsersEntity user) {
+        if (playerRepository.findByEmail(user.getEmail()).isEmpty()) {
+            playerRepository.save(buildPlayerOf(user));
+        }
     }
 
     /**

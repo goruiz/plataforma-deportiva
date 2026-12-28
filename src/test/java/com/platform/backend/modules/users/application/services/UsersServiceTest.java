@@ -90,6 +90,8 @@ class UsersServiceTest {
     @InjectMocks
     private UsersAuthService usersAuthService;
 
+    private AppUserRoleAssigner appUserRoleAssigner;
+
     private RegisterRequest registerRequest;
     private LoginRequest loginRequest;
     private UsersEntity usersEntity;
@@ -113,6 +115,8 @@ class UsersServiceTest {
         usersEntity.setUsername("jperez");
         usersEntity.setPassword("hashed_password");
         ReflectionTestUtils.setField(usersAuthService, "passwordResetExpirationMinutes", 30L);
+        appUserRoleAssigner = new AppUserRoleAssigner(roleRepository, usersRolesRepository);
+        ReflectionTestUtils.setField(usersAuthService, "appUserRoleAssigner", appUserRoleAssigner);
     }
 
     // ─── account age ──────────────────────────────────────────────────────────
@@ -175,7 +179,7 @@ class UsersServiceTest {
         UUID mobileUserRoleId = UUID.randomUUID();
         RolesEntity mobileUserRole = new RolesEntity();
         mobileUserRole.setId(mobileUserRoleId);
-        ReflectionTestUtils.setField(usersAuthService, "mobileUserRoleId", mobileUserRoleId.toString());
+        ReflectionTestUtils.setField(appUserRoleAssigner, "mobileUserRoleId", mobileUserRoleId.toString());
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
@@ -206,7 +210,7 @@ class UsersServiceTest {
     @Test
     void register_whenTheConfiguredRoleDoesNotExist_thenStillRegistersTheAccount() {
         UUID missingRoleId = UUID.randomUUID();
-        ReflectionTestUtils.setField(usersAuthService, "mobileUserRoleId", missingRoleId.toString());
+        ReflectionTestUtils.setField(appUserRoleAssigner, "mobileUserRoleId", missingRoleId.toString());
         when(userMapper.toEntity(registerRequest)).thenReturn(usersEntity);
         when(passwordEncoder.encode(anyString())).thenReturn("hashed_password");
         when(userRepository.save(any())).thenReturn(usersEntity);
@@ -353,6 +357,29 @@ class UsersServiceTest {
         assertThat(response.getToken()).isEqualTo("jwt-login-token");
         verify(authenticationManager).authenticate(any(UsernamePasswordAuthenticationToken.class));
         verify(userRepository).findActiveByEmail("juan@email.com");
+    }
+
+    @Test
+    void login_whenAnAppAccountHasNoPlayer_thenItGetsOne() {
+        when(userRepository.findActiveByEmail("juan@email.com")).thenReturn(Optional.of(usersEntity));
+        when(playerRepository.findByEmail("juan@email.com")).thenReturn(Optional.empty());
+
+        usersAuthService.login(loginRequest);
+
+        ArgumentCaptor<PlayersEntity> player = ArgumentCaptor.forClass(PlayersEntity.class);
+        verify(playerRepository).save(player.capture());
+        assertThat(player.getValue().getEmail()).isEqualTo("juan@email.com");
+        assertThat(player.getValue().getFirstName()).isEqualTo("juan");
+    }
+
+    @Test
+    void login_whenTheAccountAlreadyHasAPlayer_thenNoOtherIsCreated() {
+        when(userRepository.findActiveByEmail("juan@email.com")).thenReturn(Optional.of(usersEntity));
+        when(playerRepository.findByEmail("juan@email.com")).thenReturn(Optional.of(new PlayersEntity()));
+
+        usersAuthService.login(loginRequest);
+
+        verify(playerRepository, never()).save(any());
     }
 
     @Test

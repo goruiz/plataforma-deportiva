@@ -40,6 +40,8 @@ class TeamsServiceJoinCodeTest {
     @Mock private TeamMapper teamMapper;
     @Mock private JoinCodeGenerator joinCodeGenerator;
     @Mock private TeamAdministratorChecker teamAdministratorChecker;
+    @Mock private com.platform.backend.modules.billing.application.iservices.IPlanLimitsService planLimitsService;
+    @Mock private com.platform.backend.modules.billing.application.iservices.IPlanOverageService planOverageService;
 
     private TeamsService teamsService;
     private TeamsEntity team;
@@ -48,7 +50,7 @@ class TeamsServiceJoinCodeTest {
     void setUp() {
         // The access rule runs for real: whether the caller administers the team is the only thing the checker answers.
         teamsService = new TeamsService(teamRepository, categoryRepository, teamMapper, joinCodeGenerator,
-                new TeamManagementAccess(teamAdministratorChecker));
+                new TeamManagementAccess(teamAdministratorChecker), planLimitsService, planOverageService);
         team = new TeamsEntity();
         team.setId(UUID.randomUUID());
         team.setName("Tigres");

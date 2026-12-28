@@ -5,6 +5,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,24 @@ public class PlanOverageRepository implements IPlanOverageRepository {
                 .map(row -> (Object[]) row)
                 .map(row -> new OngoingEvent((UUID) row[0], (String) row[1]))
                 .toList();
+    }
+
+    @Override
+    public List<UUID> findActiveTeamIdsOldestFirst(UUID organizationId) {
+        return idsOf("""
+                SELECT id FROM teams
+                WHERE organization_id = :organizationId AND deleted_at IS NULL
+                  AND status IS DISTINCT FROM 'INACTIVE'
+                ORDER BY created_at, id
+                """, Map.of("organizationId", organizationId));
+    }
+
+    @Override
+    public List<UUID> findRegistrationIdsOfTeams(UUID eventId, Collection<UUID> teamIds) {
+        return idsOf("""
+                SELECT id FROM teams_events
+                WHERE event_id = :eventId AND deleted_at IS NULL AND team_id IN (:teamIds)
+                """, Map.of("eventId", eventId, "teamIds", teamIds));
     }
 
     @Override

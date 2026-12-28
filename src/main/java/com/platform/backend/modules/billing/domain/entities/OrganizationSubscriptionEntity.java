@@ -47,7 +47,14 @@ public class OrganizationSubscriptionEntity extends BaseEntity {
     @Column(name = "covered_plan", length = 20, nullable = false)
     private PlanTier coveredPlan = PlanTier.PRO;
 
+    /** The teams agreed for the quoted plan; null on any other plan. */
+    @Column(name = "custom_team_limit")
+    private Integer customTeamLimit;
+
     public OrganizationSubscriptionEntity() {}
+
+    public Integer getCustomTeamLimit() { return customTeamLimit; }
+    public void setCustomTeamLimit(Integer customTeamLimit) { this.customTeamLimit = customTeamLimit; }
 
     public UUID getOrganizationId() { return organizationId; }
     public void setOrganizationId(UUID organizationId) { this.organizationId = organizationId; }

@@ -33,6 +33,17 @@ public record PlanLimits(Map<PlanFeature, Integer> limits, Set<PlanCapability> c
         return new PlanLimits(limits, Set.copyOf(capabilities));
     }
 
+    /** These limits with the feature limited to {@code value}; a null value changes nothing. */
+    public PlanLimits withLimit(PlanFeature feature, Integer value) {
+        if (value == null) {
+            return this;
+        }
+        EnumMap<PlanFeature, Integer> changed = new EnumMap<>(PlanFeature.class);
+        changed.putAll(limits);
+        changed.put(feature, value);
+        return new PlanLimits(changed, capabilities);
+    }
+
     /** The limit of the feature, or null when the plan has none. */
     public Integer limitOf(PlanFeature feature) {
         return limits.get(feature);

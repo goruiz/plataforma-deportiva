@@ -23,6 +23,11 @@ public interface IPlanLimitsService {
     /** Refuses when the plan of the organization does not include the capability. */
     void requireCapability(UUID organizationId, PlanCapability capability);
 
+    /** @throws IllegalStateException with {@code PLAN_TOTAL_TEAMS_REACHED} when the plan has no room for another active team */
+    default void requireCanCreateTeam(UUID organizationId, LongSupplier activeTeams) {
+        requireRoomFor(organizationId, PlanFeature.MAX_TEAMS, activeTeams);
+    }
+
     /** @throws IllegalStateException with {@code PLAN_EVENT_LIMIT_REACHED} when the plan has no room for another active event */
     default void requireCanCreateEvent(UUID organizationId, LongSupplier activeEvents) {
         requireRoomFor(organizationId, PlanFeature.MAX_ACTIVE_EVENTS, activeEvents);

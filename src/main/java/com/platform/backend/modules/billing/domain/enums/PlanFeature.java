@@ -10,6 +10,8 @@ import static com.platform.backend.modules.billing.domain.exception.BillingError
  * A new limit is a new value here plus the place that enforces it.
  */
 public enum PlanFeature {
+    /** Active teams of the organization, in all its events together. */
+    MAX_TEAMS(PLAN_TOTAL_TEAMS_REACHED),
     /** Events upcoming or ongoing at once. */
     MAX_ACTIVE_EVENTS(PLAN_EVENT_LIMIT_REACHED),
     /** Teams enrolled in one event. */

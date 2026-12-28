@@ -18,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -167,10 +168,36 @@ class PlanOverageServiceTest {
         List<PlanUsage> usage = service.usageOf(organizationId);
 
         assertThat(usage).containsExactly(
+                new PlanUsage(PlanFeature.MAX_TEAMS, 0, null, 0),
                 new PlanUsage(PlanFeature.MAX_ACTIVE_EVENTS, 2, 1, 1),
                 new PlanUsage(PlanFeature.MAX_TEAMS_PER_EVENT, 12, 8, 4),
                 new PlanUsage(PlanFeature.MAX_SPORT_COMPLEXES, 1, null, 0),
                 new PlanUsage(PlanFeature.MAX_ADMINISTRATORS, 2, null, 0));
+    }
+
+    @Test
+    void theNewestTeamsOverTheTotalAreLocked() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        givenLimits(Map.of(PlanFeature.MAX_TEAMS, 2));
+        when(overageRepository.findActiveTeamIdsOldestFirst(organizationId)).thenReturn(List.of(first, second, third));
+
+        assertThat(service.lockedTeamIds(organizationId)).containsExactly(third);
+    }
+
+    @Test
+    void theRegistrationOfALockedTeamIsLockedToo() {
+        UUID eventId = UUID.randomUUID();
+        UUID keptTeam = UUID.randomUUID();
+        UUID lockedTeam = UUID.randomUUID();
+        UUID registration = UUID.randomUUID();
+        givenLimits(Map.of(PlanFeature.MAX_TEAMS, 1));
+        when(overageRepository.findOrganizationIdOfEvent(eventId)).thenReturn(Optional.of(organizationId));
+        when(overageRepository.findActiveTeamIdsOldestFirst(organizationId)).thenReturn(List.of(keptTeam, lockedTeam));
+        when(overageRepository.findRegistrationIdsOfTeams(eventId, Set.of(lockedTeam))).thenReturn(List.of(registration));
+
+        assertThat(service.lockedRegistrationIds(eventId)).containsExactly(registration);
     }
 
     @Test

@@ -15,6 +15,8 @@ public class TeamResponse {
     private String status;
     /** The customer organization this team belongs to; null for the platform owner's own. */
     private UUID organizationId;
+    /** The team is over the plan's total: it cannot be enrolled in events until the plan covers it again. */
+    private Boolean lockedByPlan = false;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

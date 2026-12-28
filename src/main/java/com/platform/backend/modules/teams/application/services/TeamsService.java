@@ -1,5 +1,7 @@
 package com.platform.backend.modules.teams.application.services;
 
+import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
+import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.events.domain.irepositories.ICategoryRepository;
 import com.platform.backend.modules.teams.application.iservices.ITeamsService;
 import com.platform.backend.modules.teams.application.mappers.TeamMapper;
@@ -11,9 +13,11 @@ import com.platform.backend.modules.teams.presentation.requests.CreateTeamReques
 import com.platform.backend.modules.teams.presentation.requests.UpdateTeamRequest.UpdateTeamRequest;
 import com.platform.backend.modules.teams.presentation.responses.TeamJoinCodeResponse.TeamJoinCodeResponse;
 import com.platform.backend.modules.teams.presentation.responses.TeamResponse.TeamResponse;
+import com.platform.backend.shared.domain.tenancy.TenantScope;
 import com.platform.backend.shared.domain.utils.SoftDeleteHelper;
 import com.platform.backend.shared.infraestructure.exceptions.FieldValidationException;
 import com.platform.backend.shared.infraestructure.security.CreatorAccess;
+import com.platform.backend.shared.infraestructure.tenancy.CurrentTenant;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -39,14 +44,25 @@ public class TeamsService implements ITeamsService {
     private final TeamMapper teamMapper;
     private final JoinCodeGenerator joinCodeGenerator;
     private final TeamManagementAccess teamManagementAccess;
+    private final IPlanLimitsService planLimitsService;
+    private final IPlanOverageService planOverageService;
 
     @Transactional(readOnly = true)
     @Override
     public List<TeamResponse> getAll() {
-        return teamRepository.findAllActive()
+        List<TeamResponse> responses = teamRepository.findAllActive()
                 .stream()
                 .map(teamMapper::toResponse)
                 .toList();
+        flagLockedByPlan(responses);
+        return responses;
+    }
+
+    /** One lookup per organization, not per team. */
+    private void flagLockedByPlan(List<TeamResponse> responses) {
+        Set<UUID> locked = planOverageService.lockedTeamIdsOf(
+                responses.stream().map(TeamResponse::getOrganizationId).toList());
+        responses.forEach(response -> response.setLockedByPlan(locked.contains(response.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -63,6 +79,7 @@ public class TeamsService implements ITeamsService {
             throw nameAlreadyExists();
         }
         validateCategoryExists(request.getCategoryId());
+        requireRoomInPlan();
 
         TeamsEntity team = teamMapper.toEntity(request);
         team.setName(name);
@@ -78,6 +95,7 @@ public class TeamsService implements ITeamsService {
         validateNameIsFree(request, id);
         validateCategoryExists(request.getCategoryId());
         validateStatus(request.getStatus());
+        requireRoomWhenReactivating(team, request.getStatus());
 
         teamMapper.updateEntity(team, request);
         if (request.getLogoUrl() != null) {
@@ -178,6 +196,23 @@ public class TeamsService implements ITeamsService {
     private void validateStatus(String status) {
         if (status != null && !TeamStatus.isValid(status)) {
             throw new FieldValidationException(STATUS_FIELD, TeamError.INVALID_STATUS.name());
+        }
+    }
+
+    /** A switched off team does not count, so switching one on again needs the same room as creating it. */
+    private void requireRoomWhenReactivating(TeamsEntity team, String requestedStatus) {
+        if (team.isInactive() && TeamStatus.ACTIVE.name().equals(requestedStatus)) {
+            requireRoomInPlan();
+        }
+    }
+
+    /** Whoever has no organization (the platform owner) is never limited. */
+    private void requireRoomInPlan() {
+        TenantScope scope = CurrentTenant.scope();
+        UUID organizationId = scope.restricted() ? scope.organizationId() : null;
+        if (organizationId != null) {
+            planLimitsService.requireCanCreateTeam(organizationId,
+                    () -> teamRepository.countActiveByOrganizationId(organizationId));
         }
     }
 

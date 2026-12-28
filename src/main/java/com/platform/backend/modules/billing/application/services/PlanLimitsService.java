@@ -26,7 +26,10 @@ public class PlanLimitsService implements IPlanLimitsService {
             return PlanLimits.UNLIMITED;
         }
         PlanTier plan = subscriptionService.accessOf(organizationId).plan();
-        return planCatalogService.limitsOf(plan);
+        PlanLimits limits = planCatalogService.limitsOf(plan);
+        return plan == PlanTier.CUSTOM
+                ? limits.withLimit(PlanFeature.MAX_TEAMS, subscriptionService.customTeamLimitOf(organizationId))
+                : limits;
     }
 
     @Override

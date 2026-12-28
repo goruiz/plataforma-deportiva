@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -53,6 +54,9 @@ public class BillingOwnerService implements IBillingOwnerService {
     private static final String PLAN_FIELD = "plan";
     private static final String AMOUNT_FIELD = "amountCents";
     private static final String UNTIL_FIELD = "until";
+    private static final String TEAM_LIMIT_FIELD = "teamLimit";
+    /** The most teams one quoted plan may cover, so a typo cannot hand out millions. */
+    private static final int MAX_CUSTOM_TEAM_LIMIT = 100_000;
     /** The most days one manual adjustment may move, a year either way, so a typo cannot hand out decades. */
     private static final int MAX_ADJUSTMENT_DAYS = 365;
     /** The most a payment registered by hand may be: the same limit a plan's price has, so a typo cannot slip in. */
@@ -143,6 +147,7 @@ public class BillingOwnerService implements IBillingOwnerService {
         ManualPaymentMethod method = parseMethod(request.method());
         String note = StringUtils.hasText(request.note()) ? request.note().trim() : null;
         requireValidAmount(method, request.amountCents());
+        Integer teamLimit = agreedTeamLimit(plan, request.teamLimit());
         if (method.isFree() && note == null) {
             throw new FieldValidationException(NOTE_FIELD, BillingError.NOTE_REQUIRED.name());
         }
@@ -151,12 +156,14 @@ public class BillingOwnerService implements IBillingOwnerService {
         LocalDateTime periodStart = periodStartOf(subscription, now);
         // Pro lasts through the whole chosen day, so the plan ends when the next one begins.
         LocalDateTime coveredUntil = request.until().plusDays(1).atStartOfDay();
-        boolean changesPlan = plan != accessCalculator.evaluate(subscription, now).plan();
+        boolean changesPlan = plan != accessCalculator.evaluate(subscription, now).plan()
+                || !Objects.equals(teamLimit, subscription.getCustomTeamLimit());
         requireValidUntil(request.until(), coveredUntil, periodStart, now, changesPlan);
 
         paymentRepository.save(newManualPayment(organizationId, plan, method, request.amountCents(),
                 daysPaid(periodStart, request.until()), note));
         subscription.setCoveredPlan(plan);
+        subscription.setCustomTeamLimit(teamLimit);
         subscription.setPaidUntil(coveredUntil);
         if (coveredUntil.isBefore(subscription.getTrialEndsAt())) {
             subscription.setTrialEndsAt(coveredUntil);
@@ -166,6 +173,17 @@ public class BillingOwnerService implements IBillingOwnerService {
         log.info("Plan {} activated for organization {} until {} ({}, {} cents)", plan, organizationId, request.until(), method,
                 request.amountCents());
         return save(organizationId, subscription);
+    }
+
+    /** The teams a quoted plan was agreed for; any other plan has its own limit, so it keeps none. */
+    private Integer agreedTeamLimit(PlanTier plan, Integer requested) {
+        if (plan != PlanTier.CUSTOM) {
+            return null;
+        }
+        if (requested == null || requested < 1 || requested > MAX_CUSTOM_TEAM_LIMIT) {
+            throw new FieldValidationException(TEAM_LIMIT_FIELD, BillingError.TEAM_LIMIT_OUT_OF_RANGE.name());
+        }
+        return requested;
     }
 
     /**
@@ -261,7 +279,8 @@ public class BillingOwnerService implements IBillingOwnerService {
         SubscriptionAccess access = accessCalculator.evaluate(subscription, now);
         return new OrganizationSubscriptionResponse(organization.getId(), organization.getName(), access.plan(),
                 access.state(), subscription.getTrialEndsAt(), subscription.getPaidUntil(), access.coveredUntil(),
-                access.graceEndsAt(), subscription.getAccessOverride(), subscription.getOverrideNote(), lastPaidAt);
+                access.graceEndsAt(), subscription.getAccessOverride(), subscription.getOverrideNote(), lastPaidAt,
+                subscription.getCustomTeamLimit());
     }
 
     private OrganizationsEntity requireOrganization(UUID organizationId) {

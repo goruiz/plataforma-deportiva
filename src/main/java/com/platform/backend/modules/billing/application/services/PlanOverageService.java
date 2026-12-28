@@ -109,16 +109,40 @@ public class PlanOverageService implements IPlanOverageService {
 
     @Transactional
     @Override
+    public Set<UUID> lockedTeamIds(UUID organizationId) {
+        if (organizationId == null) {
+            return Set.of();
+        }
+        Integer limit = planLimitsService.limitsOf(organizationId).limitOf(PlanFeature.MAX_TEAMS);
+        if (limit == null) {
+            return Set.of();
+        }
+        return beyond(limit, overageRepository.findActiveTeamIdsOldestFirst(organizationId));
+    }
+
+    @Transactional
+    @Override
+    public Set<UUID> lockedTeamIdsOf(Collection<UUID> organizationIds) {
+        return unionOf(organizationIds, this::lockedTeamIds);
+    }
+
+    @Transactional
+    @Override
     public Set<UUID> lockedRegistrationIds(UUID eventId) {
         UUID organizationId = overageRepository.findOrganizationIdOfEvent(eventId).orElse(null);
         if (organizationId == null) {
             return Set.of();
         }
+        Set<UUID> locked = new LinkedHashSet<>();
         Integer limit = planLimitsService.limitsOf(organizationId).limitOf(PlanFeature.MAX_TEAMS_PER_EVENT);
-        if (limit == null) {
-            return Set.of();
+        if (limit != null) {
+            locked.addAll(beyond(limit, overageRepository.findRegistrationIdsOldestFirst(eventId)));
         }
-        return beyond(limit, overageRepository.findRegistrationIdsOldestFirst(eventId));
+        Set<UUID> lockedTeams = lockedTeamIds(organizationId);
+        if (!lockedTeams.isEmpty()) {
+            locked.addAll(overageRepository.findRegistrationIdsOfTeams(eventId, lockedTeams));
+        }
+        return locked;
     }
 
     @Transactional
@@ -167,6 +191,7 @@ public class PlanOverageService implements IPlanOverageService {
     public List<PlanUsage> usageOf(UUID organizationId) {
         PlanLimits limits = planLimitsService.limitsOf(organizationId);
         return List.of(
+                totalTeamsUsage(organizationId, limits),
                 eventUsage(organizationId, limits),
                 teamsUsage(organizationId, limits),
                 sportComplexUsage(organizationId, limits),
@@ -177,6 +202,12 @@ public class PlanOverageService implements IPlanOverageService {
         long used = overageRepository.findOngoingEventsOldestFirst(organizationId).size();
         return new PlanUsage(PlanFeature.MAX_ACTIVE_EVENTS, used, limits.limitOf(PlanFeature.MAX_ACTIVE_EVENTS),
                 lockedEventIds(organizationId).size());
+    }
+
+    private PlanUsage totalTeamsUsage(UUID organizationId, PlanLimits limits) {
+        long used = overageRepository.findActiveTeamIdsOldestFirst(organizationId).size();
+        return new PlanUsage(PlanFeature.MAX_TEAMS, used, limits.limitOf(PlanFeature.MAX_TEAMS),
+                lockedTeamIds(organizationId).size());
     }
 
     /** The most crowded event is the one that says how close the organization is to the limit. */

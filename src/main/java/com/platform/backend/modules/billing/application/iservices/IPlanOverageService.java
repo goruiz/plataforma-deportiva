@@ -31,7 +31,12 @@ public interface IPlanOverageService {
 
     Set<UUID> lockedSportComplexIdsOf(Collection<UUID> organizationIds);
 
-    /** The registrations of an event beyond the teams its plan allows (the oldest ones stay). */
+    /** The active teams over the plan's total (the oldest ones stay); they cannot be enrolled in events. */
+    Set<UUID> lockedTeamIds(UUID organizationId);
+
+    Set<UUID> lockedTeamIdsOf(Collection<UUID> organizationIds);
+
+    /** The registrations of an event beyond the teams its plan allows per event, and those of locked teams. */
     Set<UUID> lockedRegistrationIds(UUID eventId);
 
     boolean isEventLocked(UUID eventId);

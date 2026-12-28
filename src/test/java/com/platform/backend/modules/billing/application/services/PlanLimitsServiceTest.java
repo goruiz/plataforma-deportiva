@@ -142,6 +142,17 @@ class PlanLimitsServiceTest {
     }
 
     @Test
+    void limitsOf_whenThePlanIsQuoted_thenItsTeamsAreTheOnesAgreedWithTheOrganization() {
+        givenThePlanIs(PlanTier.CUSTOM);
+        when(planCatalogService.limitsOf(PlanTier.CUSTOM)).thenReturn(PlanLimits.from(Map.of(), List.of()));
+        when(subscriptionService.customTeamLimitOf(organizationId)).thenReturn(900);
+
+        assertThatCode(() -> planLimitsService.requireCanCreateTeam(organizationId, () -> 899)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> planLimitsService.requireCanCreateTeam(organizationId, () -> 900))
+                .hasMessage(BillingError.PLAN_TOTAL_TEAMS_REACHED.name());
+    }
+
+    @Test
     void limitsOf_whenThereIsNoOrganization_thenTheOwnerIsNeverLimitedAndHasEveryCapability() {
         PlanLimits limits = planLimitsService.limitsOf(null);
 

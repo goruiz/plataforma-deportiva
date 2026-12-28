@@ -2,6 +2,7 @@ package com.platform.backend.modules.teams.application.services;
 
 import com.platform.backend.modules.billing.application.iservices.IPlanOverageService;
 import com.platform.backend.modules.billing.application.iservices.IPlanLimitsService;
+import com.platform.backend.modules.billing.domain.enums.PlanFeature;
 import com.platform.backend.modules.events.domain.entities.EventsCategoriesEntity;
 import com.platform.backend.modules.events.domain.entities.EventsEntity;
 import com.platform.backend.modules.events.domain.enums.EventStatus;
@@ -86,6 +87,7 @@ public class TeamsEventsService implements ITeamsEventsService {
                 .orElseThrow(() -> new EntityNotFoundException("Event not found with id: " + request.getEventId()));
         CreatorAccess.requireAdminOrCreator(event.getCreatedBy());
         team.requireActive();
+        requireTeamWithinPlan(team);
         requireTeamNotEnrolled(team, event);
         requireEventIsOpen(event);
         requireEventHasRoom(event);
@@ -119,6 +121,12 @@ public class TeamsEventsService implements ITeamsEventsService {
     /** Whoever manages an event decides which teams are in it. */
     private void requireAdminOrEventCreator(TeamsEventsEntity teamsEvents) {
         CreatorAccess.requireAdminOrCreator(teamsEvents.getEvent().getCreatedBy());
+    }
+
+    private void requireTeamWithinPlan(TeamsEntity team) {
+        if (planOverageService.lockedTeamIds(team.getOrganizationId()).contains(team.getId())) {
+            throw new IllegalStateException(PlanFeature.MAX_TEAMS.refusal().name());
+        }
     }
 
     private void requireTeamNotEnrolled(TeamsEntity team, EventsEntity event) {

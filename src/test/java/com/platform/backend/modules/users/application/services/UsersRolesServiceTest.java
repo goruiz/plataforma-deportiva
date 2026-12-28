@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -123,6 +124,20 @@ class UsersRolesServiceTest {
 
         assertThat(user.getTokensValidAfter()).isNotNull();
         verify(userRepository).save(user);
+    }
+
+    @Test
+    void create_whenTheAccountAlreadyHasTheRole_thenItIsNotAssignedTwice() {
+        TenantTestSupport.actAsOrganizationAdmin(UUID.randomUUID());
+        UsersRolesEntity assignment = new UsersRolesEntity();
+        assignment.setUser(user);
+        assignment.setRole(ordinaryRole);
+        when(usersRolesRepository.findActiveByUserId(user.getId())).thenReturn(List.of(assignment));
+
+        usersRolesService.create(assign(ordinaryRole));
+
+        verify(usersRolesRepository, never()).save(any());
+        verify(userRepository, never()).save(any());
     }
 
     @Test

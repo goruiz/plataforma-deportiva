@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -67,6 +68,10 @@ public class UsersRolesService implements IUsersRolesService {
         RolesEntity role = roleRepository.findActiveById(request.getRoleId())
                 .orElseThrow(() -> new EntityNotFoundException("Role not found with id: " + request.getRoleId()));
         requireOwnerToHandleOwnerRole(role.getId());
+        Optional<UsersRolesEntity> alreadyAssigned = findAssignment(user.getId(), role.getId());
+        if (alreadyAssigned.isPresent()) {
+            return usersRolesMapper.toResponse(alreadyAssigned.get());
+        }
         requireRoomForAdministrator(user, role);
 
         UsersRolesEntity usersRoles = new UsersRolesEntity();
@@ -97,6 +102,13 @@ public class UsersRolesService implements IUsersRolesService {
         requireOwnerToHandleOwnerRole(usersRoles.getRole().getId());
         usersRolesRepository.hardDelete(usersRoles);
         closeSessionsOf(usersRoles.getUser());
+    }
+
+    /** Every account already holds some role ("Usuario"), so asking again for one it has changes nothing. */
+    private Optional<UsersRolesEntity> findAssignment(UUID userId, UUID roleId) {
+        return usersRolesRepository.findActiveByUserId(userId).stream()
+                .filter(assignment -> assignment.getRole().getId().equals(roleId))
+                .findFirst();
     }
 
     /**

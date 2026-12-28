@@ -72,6 +72,7 @@ class UsersServiceVerificationTest {
     @Spy private AccountAgePolicy accountAgePolicy = new AccountAgePolicy(13, 15);
     @Mock private IAccountCapabilitiesService accountCapabilitiesService;
 
+    @Mock private AppUserRoleAssigner appUserRoleAssigner;
     @InjectMocks
     private UsersAuthService usersAuthService;
 

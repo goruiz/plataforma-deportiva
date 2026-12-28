@@ -9,6 +9,9 @@ public enum BillingError {
     /** The caller has no organization (the platform owner), so there is no plan to show. */
     NO_ORGANIZATION,
 
+    /** The plan's active teams are used up. */
+    PLAN_TOTAL_TEAMS_REACHED,
+
     /** The plan's active events are used up. */
     PLAN_EVENT_LIMIT_REACHED,
 
@@ -47,6 +50,9 @@ public enum BillingError {
 
     /** The last day does not add days to what is covered (nor change the plan), or is further away than the system allows (two years). */
     UNTIL_OUT_OF_RANGE,
+
+    /** The teams agreed for a quoted plan are missing or outside what the system accepts. */
+    TEAM_LIMIT_OUT_OF_RANGE,
 
     /** Not one of the values of {@code PlanTier}, or the free plan where a paid one is needed. */
     INVALID_PLAN,
