@@ -18,6 +18,7 @@ import org.springframework.web.util.HtmlUtils;
 public class EmailService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(EmailService.class);
+    private static final String PASSWORD_RESET_SUBJECT = "Restablece tu contraseña de De Rebote";
 
     private final JavaMailSender mailSender;
 
@@ -26,6 +27,9 @@ public class EmailService {
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
+
+    @Value("${app.panel.url}")
+    private String panelUrl;
 
     @Value("${app.mobile.deep-link-scheme:derebote}")
     private String mobileDeepLinkScheme;
@@ -53,7 +57,7 @@ public class EmailService {
         String resetUrl = webLink("/reset-password?token=", token);
         String mobileResetUrl = mobileDeepLinkScheme + "://reset-password?token=" + token;
         sendHtmlEmail(to,
-                "Restablece tu contraseña de De Rebote",
+                PASSWORD_RESET_SUBJECT,
                 buildPasswordResetHtml(firstName, resetUrl, mobileResetUrl));
     }
 
@@ -63,8 +67,20 @@ public class EmailService {
      */
     @Async
     public void sendPasswordResetInBackground(String to, String firstName, String token) {
+        logDeliveryFailure(() -> sendPasswordReset(to, firstName, token));
+    }
+
+    /** For administrators: the app refuses them, so their link opens the panel. */
+    @Async
+    public void sendPanelPasswordResetInBackground(String to, String firstName, String token) {
+        String resetUrl = link(panelUrl, "/reset-password?token=", token);
+        String html = buildPanelPasswordResetHtml(firstName, resetUrl);
+        logDeliveryFailure(() -> sendHtmlEmail(to, PASSWORD_RESET_SUBJECT, html));
+    }
+
+    private void logDeliveryFailure(Runnable delivery) {
         try {
-            sendPasswordReset(to, firstName, token);
+            delivery.run();
         } catch (EmailDeliveryException exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             LOGGER.error("Password reset email delivery failed ({})", cause.getClass().getSimpleName());
@@ -86,7 +102,11 @@ public class EmailService {
     }
 
     private String webLink(String pathAndQuery, String token) {
-        String base = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
+        return link(frontendUrl, pathAndQuery, token);
+    }
+
+    private String link(String baseUrl, String pathAndQuery, String token) {
+        String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         return base + pathAndQuery + token;
     }
 
@@ -190,6 +210,33 @@ public class EmailService {
                 HtmlUtils.htmlEscape(firstName == null ? "" : firstName),
                 passwordResetExpirationMinutes,
                 HtmlUtils.htmlEscape(mobileResetUrl),
+                HtmlUtils.htmlEscape(resetUrl),
+                HtmlUtils.htmlEscape(resetUrl));
+    }
+
+    private String buildPanelPasswordResetHtml(String firstName, String resetUrl) {
+        return """
+                <html>
+                <body style="font-family: Arial, sans-serif; color: #333;">
+                  <h2>Hola, %s</h2>
+                  <p>Recibimos una solicitud para restablecer la contraseña de tu cuenta de administrador.</p>
+                  <p>El enlace solo se puede usar una vez y vence en %d minutos.</p>
+                  <a href="%s"
+                     style="display:inline-block;padding:12px 24px;background:#1976D2;color:#fff;
+                            text-decoration:none;border-radius:4px;font-weight:bold;">
+                  Restablecer contraseña
+                  </a>
+                  <br/><br/>
+                  <p>Si el botón no funciona, copia este enlace en tu navegador:</p>
+                  <p>%s</p>
+                  <p>Si no solicitaste este cambio, puedes ignorar este correo.</p>
+                  <br/>
+                  <p>De Rebote</p>
+                </body>
+                </html>
+                """.formatted(
+                HtmlUtils.htmlEscape(firstName == null ? "" : firstName),
+                passwordResetExpirationMinutes,
                 HtmlUtils.htmlEscape(resetUrl),
                 HtmlUtils.htmlEscape(resetUrl));
     }

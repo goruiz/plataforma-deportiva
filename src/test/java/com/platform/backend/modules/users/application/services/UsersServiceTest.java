@@ -680,6 +680,19 @@ class UsersServiceTest {
     }
 
     @Test
+    void requestPasswordReset_whenTheAccountIsThePlatformOwner_thenTheLinkOfThePanelIsSent() {
+        ForgotPasswordRequest request = new ForgotPasswordRequest();
+        request.setEmail("juan@email.com");
+        when(userRepository.findActiveByEmail("juan@email.com")).thenReturn(Optional.of(usersEntity));
+        when(platformOwnerRole.isOwner(usersEntity.getId())).thenReturn(true);
+
+        usersAuthService.requestPasswordReset(request);
+
+        verify(emailService).sendPanelPasswordResetInBackground(eq("juan@email.com"), any(), anyString());
+        verify(emailService, never()).sendPasswordResetInBackground(anyString(), any(), anyString());
+    }
+
+    @Test
     void resetPassword_whenTokenIsValid_thenChangePasswordAndConsumeToken()
             throws NoSuchAlgorithmException {
         String rawToken = "single-use-reset-token";

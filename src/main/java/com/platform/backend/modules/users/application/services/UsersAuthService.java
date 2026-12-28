@@ -423,7 +423,7 @@ public class UsersAuthService implements IUsersAuthService {
         resetToken.setTokenHash(OpaqueTokens.hash(token));
         resetToken.setExpiresAt(LocalDateTime.now().plusMinutes(passwordResetExpirationMinutes));
         passwordResetTokenRepository.save(resetToken);
-        emailService.sendPasswordResetInBackground(user.getEmail(), user.getFirstName(), token);
+        sendResetLink(user, token);
     }
 
     @Override
@@ -445,6 +445,15 @@ public class UsersAuthService implements IUsersAuthService {
         resetToken.setUsedAt(LocalDateTime.now());
         passwordResetTokenRepository.save(resetToken);
         passwordResetTokenRepository.deleteByUserIdAndIdNot(user.getId(), resetToken.getId());
+    }
+
+    /** The link opens the client the account can sign in to: the panel for administrators, the app for everyone else. */
+    private void sendResetLink(UsersEntity user, String token) {
+        if (platformOwnerRole.isOwner(user.getId()) || hasAdminRole(user)) {
+            emailService.sendPanelPasswordResetInBackground(user.getEmail(), user.getFirstName(), token);
+        } else {
+            emailService.sendPasswordResetInBackground(user.getEmail(), user.getFirstName(), token);
+        }
     }
 
     private FieldValidationException invalidPasswordResetToken() {

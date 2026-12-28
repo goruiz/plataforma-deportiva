@@ -37,6 +37,7 @@ class EmailServiceTest {
     void setUp() {
         ReflectionTestUtils.setField(emailService, "fromEmail", "no-reply@example.com");
         ReflectionTestUtils.setField(emailService, "frontendUrl", "https://app.example.com/");
+        ReflectionTestUtils.setField(emailService, "panelUrl", "https://admin.example.com/");
         ReflectionTestUtils.setField(emailService, "mobileDeepLinkScheme", "derebote");
         ReflectionTestUtils.setField(emailService, "passwordResetExpirationMinutes", 30L);
         ReflectionTestUtils.setField(emailService, "emailVerificationExpirationHours", 48L);
@@ -84,6 +85,15 @@ class EmailServiceTest {
         emailService.sendPasswordReset("juan@email.com", "Juan", "abc");
 
         assertThat(htmlOfTheSentMail()).contains("https://app.example.com/reset-password?token=abc");
+    }
+
+    @Test
+    void sendPanelPasswordReset_whenSent_thenTheLinkOpensThePanel() throws Exception {
+        emailService.sendPanelPasswordResetInBackground("ana@email.com", "Ana", "abc");
+
+        assertThat(htmlOfTheSentMail())
+                .contains("https://admin.example.com/reset-password?token=abc")
+                .doesNotContain("derebote://");
     }
 
     @Test
