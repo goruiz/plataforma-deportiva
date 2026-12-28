@@ -82,5 +82,8 @@ public enum BillingError {
     UNKNOWN_TERM,
 
     /** The same term listed twice. */
-    TERM_DUPLICATED
+    TERM_DUPLICATED,
+
+    /** A discount below 1 % or above what the system accepts (to remove the offer, leave the term out). */
+    DISCOUNT_OUT_OF_RANGE
 }

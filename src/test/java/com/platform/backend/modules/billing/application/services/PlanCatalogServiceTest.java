@@ -8,9 +8,10 @@ import com.platform.backend.modules.billing.domain.enums.PlanTier;
 import com.platform.backend.modules.billing.domain.exception.BillingError;
 import com.platform.backend.modules.billing.domain.irepositories.IPlanRepository;
 import com.platform.backend.modules.billing.domain.models.PlanLimits;
+import com.platform.backend.modules.billing.domain.models.TermPrice;
 import com.platform.backend.modules.billing.infrastructure.configuration.BillingProperties;
 import com.platform.backend.modules.billing.presentation.requests.PlanLimitRequest.PlanLimitRequest;
-import com.platform.backend.modules.billing.presentation.requests.TermPriceRequest.TermPriceRequest;
+import com.platform.backend.modules.billing.presentation.requests.TermDiscountRequest.TermDiscountRequest;
 import com.platform.backend.modules.billing.presentation.requests.UpdatePlanRequest.UpdatePlanRequest;
 import com.platform.backend.modules.billing.presentation.responses.PlanOfferResponse.PlanOfferResponse;
 import com.platform.backend.modules.billing.presentation.responses.TermPriceResponse.TermPriceResponse;
@@ -194,59 +195,70 @@ class PlanCatalogServiceTest {
                 new PlanLimitRequest("MAX_ACTIVE_EVENTS", 2)), "limits", BillingError.FEATURE_DUPLICATED);
     }
 
-    private static UpdatePlanRequest requestWithTermPrices(TermPriceRequest... termPrices) {
-        return new UpdatePlanRequest(null, null, 1500, "USD", 30, List.of(), List.of(), List.of(termPrices));
+    private static UpdatePlanRequest requestWithDiscounts(TermDiscountRequest... discounts) {
+        return new UpdatePlanRequest(null, null, 1499, "USD", 30, List.of(), List.of(), List.of(discounts));
     }
 
     @Test
-    void update_whenTermPricesAreSent_thenTheyReplaceTheOnesThePlanHad() {
-        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+    void update_whenDiscountsAreSent_thenEachTermIsPricedFromTheMonthlyPriceEndingInNinetyNine() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, new TermPrice(20, 14299));
 
-        PlanOfferResponse updated = service.update(PlanTier.PRO, requestWithTermPrices(
-                new TermPriceRequest("quarterly", 4100), new TermPriceRequest("SEMIANNUAL", 7800)));
+        PlanOfferResponse updated = service.update(PlanTier.PRO, requestWithDiscounts(
+                new TermDiscountRequest("quarterly", 10), new TermDiscountRequest("SEMIANNUAL", 15)));
 
-        assertThat(proPlan.getTermPrices()).containsOnlyKeys(BillingTerm.QUARTERLY, BillingTerm.SEMIANNUAL);
         assertThat(updated.price().termPrices()).extracting(TermPriceResponse::term, TermPriceResponse::months,
-                TermPriceResponse::amountCents).containsExactly(
-                org.assertj.core.groups.Tuple.tuple(BillingTerm.QUARTERLY, 3, 4100),
-                org.assertj.core.groups.Tuple.tuple(BillingTerm.SEMIANNUAL, 6, 7800));
+                TermPriceResponse::amountCents, TermPriceResponse::discountPercent).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(BillingTerm.QUARTERLY, 3, 3999, 10),
+                org.assertj.core.groups.Tuple.tuple(BillingTerm.SEMIANNUAL, 6, 7599, 15),
+                org.assertj.core.groups.Tuple.tuple(BillingTerm.ANNUAL, 12, 14299, 20));
     }
 
     @Test
-    void update_whenTermPricesAreNotSent_thenThePlanKeepsItsOwn() {
-        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+    void update_whenOnlyTheMonthlyPriceChanges_thenTheTermsKeepTheirDiscountAndArePricedAgain() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, new TermPrice(20, 14299));
 
-        service.update(PlanTier.PRO, request(null, 1500, "USD", 30));
+        service.update(PlanTier.PRO, request(null, 1999, "USD", 30));
 
-        assertThat(proPlan.getTermPrices()).containsEntry(BillingTerm.ANNUAL, 15000);
+        assertThat(proPlan.getTermPrices()).containsEntry(BillingTerm.ANNUAL, new TermPrice(20, 19099));
     }
 
     @Test
-    void update_whenAnEmptyListOfTermPricesIsSent_thenTheyAreAllRemoved() {
-        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+    void update_whenNoDiscountIsWritten_thenEveryTermGetsItsDefaultOne() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, new TermPrice(40, 10799));
 
-        service.update(PlanTier.PRO, requestWithTermPrices());
+        service.update(PlanTier.PRO, requestWithDiscounts());
 
-        assertThat(proPlan.getTermPrices()).isEmpty();
+        assertThat(proPlan.getTermPrices()).containsOnly(Map.entry(BillingTerm.QUARTERLY, new TermPrice(10, 3999)),
+                Map.entry(BillingTerm.SEMIANNUAL, new TermPrice(15, 7599)),
+                Map.entry(BillingTerm.ANNUAL, new TermPrice(20, 14299)));
     }
 
     @Test
-    void update_whenATermPriceIsUnknownOutOfRangeOrRepeated_thenRefuseItAndChangeNothing() {
-        proPlan.getTermPrices().put(BillingTerm.ANNUAL, 15000);
+    void getCatalog_whenAPlanHasNothingSavedForATerm_thenItShowsItsDefaultDiscount() {
+        when(planRepository.findAll()).thenReturn(List.of(proPlan));
 
-        assertRefused(requestWithTermPrices(new TermPriceRequest("DECADE", 100)), "termPrices", BillingError.UNKNOWN_TERM);
-        assertRefused(requestWithTermPrices(new TermPriceRequest("ANNUAL", 0)), "termPrices",
-                BillingError.PRICE_OUT_OF_RANGE);
-        assertRefused(requestWithTermPrices(new TermPriceRequest("ANNUAL", 1_000_001)), "termPrices",
-                BillingError.PRICE_OUT_OF_RANGE);
-        assertRefused(requestWithTermPrices(new TermPriceRequest("ANNUAL", 100), new TermPriceRequest("annual", 200)),
-                "termPrices", BillingError.TERM_DUPLICATED);
-        assertThat(proPlan.getTermPrices()).containsOnly(Map.entry(BillingTerm.ANNUAL, 15000));
+        var termPrices = service.getCatalog().plans().get(0).price().termPrices();
+
+        assertThat(termPrices).extracting(TermPriceResponse::discountPercent).containsExactly(10, 15, 20);
     }
 
     @Test
-    void update_whenTheFreePlanIsEdited_thenTermPricesAreIgnored() {
-        service.update(PlanTier.FREE, requestWithTermPrices(new TermPriceRequest("ANNUAL", 100)));
+    void update_whenADiscountIsUnknownOutOfRangeOrRepeated_thenRefuseItAndChangeNothing() {
+        proPlan.getTermPrices().put(BillingTerm.ANNUAL, new TermPrice(20, 14299));
+
+        assertRefused(requestWithDiscounts(new TermDiscountRequest("DECADE", 10)), "termDiscounts", BillingError.UNKNOWN_TERM);
+        assertRefused(requestWithDiscounts(new TermDiscountRequest("ANNUAL", 0)), "termDiscounts",
+                BillingError.DISCOUNT_OUT_OF_RANGE);
+        assertRefused(requestWithDiscounts(new TermDiscountRequest("ANNUAL", 91)), "termDiscounts",
+                BillingError.DISCOUNT_OUT_OF_RANGE);
+        assertRefused(requestWithDiscounts(new TermDiscountRequest("ANNUAL", 10), new TermDiscountRequest("annual", 20)),
+                "termDiscounts", BillingError.TERM_DUPLICATED);
+        assertThat(proPlan.getTermPrices()).containsOnly(Map.entry(BillingTerm.ANNUAL, new TermPrice(20, 14299)));
+    }
+
+    @Test
+    void update_whenTheFreePlanIsEdited_thenDiscountsAreIgnored() {
+        service.update(PlanTier.FREE, requestWithDiscounts(new TermDiscountRequest("ANNUAL", 10)));
 
         assertThat(freePlan.getTermPrices()).isEmpty();
     }
